@@ -1,0 +1,12 @@
+{
+  "name": "cosl-owp-final-review",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node node_modules/vite/bin/vite.js build && node build-html.mjs",
+    "test": "node test-final.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

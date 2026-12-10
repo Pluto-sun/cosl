@@ -1,0 +1,9 @@
+{
+  "name": "cosl-owp-light-approval-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./node_modules/.bin/vite build && ./node_modules/.bin/node build-html.mjs",
+    "test": "./node_modules/.bin/node verify-light-approval.mjs"
+  }
+}
