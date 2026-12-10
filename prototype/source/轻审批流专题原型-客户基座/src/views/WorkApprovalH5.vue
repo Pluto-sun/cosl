@@ -1,10 +1,10 @@
 <template>
  <div class="h5-view">
-  <!-- 对齐 cosl-oc-h5-sys-develop 范式一：白底 CHeader -->
+  <!-- 对齐 cosl-oc-h5-sys-develop 范式一：白底 van-nav-bar / CHeader -->
   <header class="h5-nav">
    <button v-if="embedded" type="button" class="h5-nav-btn" @click="$emit('close')">‹ 返回</button>
-   <span v-else class="h5-brand">海能 Work</span>
-   <div class="h5-nav-title">轻审批详情</div>
+   <span v-else class="h5-brand">海能 Work · H5</span>
+   <div class="h5-nav-title">轻审批处理</div>
    <div class="h5-nav-right">
     <button v-if="!embedded" type="button" class="h5-nav-btn" @click="doReset">重置</button>
    </div>
@@ -149,7 +149,19 @@ const props = defineProps({
 })
 defineEmits(['close'])
 
-const sceneKey = ref(props.instanceId || 'AP-20261209-001')
+const stateMap = {
+  pending: 'AP-20261209-001',
+  countersign: 'AP-20261209-002',
+  approved: 'AP-20261206-004',
+  cc: 'AP-20261206-004',
+  rejected: 'AP-20261208-003',
+}
+const queryParam = (() => {
+  if (typeof window === 'undefined') return ''
+  const sp = new URLSearchParams(window.location.search)
+  return sp.get('id') || stateMap[String(sp.get('state') || '').toLowerCase()] || ''
+})()
+const sceneKey = ref(props.instanceId || queryParam || 'AP-20261209-001')
 const sheetAction = ref('')
 const opinion = ref('')
 const previewFile = ref('')
@@ -242,6 +254,7 @@ function doReset() {
 .h5-status-pill[data-status="IN_PROGRESS"]{background:#fff4e5;color:#b56f00}
 .h5-status-pill[data-status="APPROVED"]{background:#eaf7ec;color:#1d9b28}
 .h5-status-pill[data-status="REJECTED"]{background:#fdeceb;color:#e23e1d}
+.h5-status-pill[data-status="WITHDRAWN"]{background:#f0f2f5;color:#606266}
 .h5-title{margin:0 0 10px;font-size:17px;color:#1f2d3d}
 .h5-info-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #f2f4f7;font-size:13px}
 .h5-k{color:#7a869a}
@@ -267,10 +280,10 @@ function doReset() {
 .h5-callout{padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5}
 .h5-callout.is-warn{background:#fff4e5;color:#9a5b00;border:1px solid #f7d9a8}
 .h5-toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(24,35,51,.9);color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;z-index:50;white-space:nowrap}
-.h5-footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;box-sizing:border-box;background:#fff;border-top:1px solid #edf0f5;padding:10px 14px;display:flex;gap:10px;z-index:15}
+.h5-footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;box-sizing:border-box;background:#fff;border-top:1px solid #edf0f5;padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));display:flex;gap:10px;z-index:15}
 .h5-footer.is-readonly{justify-content:center}
 .h5-readonly-tip{font-size:13px;color:#7a869a;padding:6px 0}
-.h5-btn{flex:1;height:40px;border-radius:8px;border:1px solid #dcdfe6;background:#fff;color:#333;font-size:14px;font-weight:600;cursor:pointer}
+.h5-btn{flex:1;min-height:44px;border-radius:8px;border:1px solid #dcdfe6;background:#fff;color:#333;font-size:15px;font-weight:600;cursor:pointer}
 .h5-btn.is-primary{background:#065798;border-color:#065798;color:#fff}
 .h5-btn.is-reject{border-color:#e23e1d;color:#e23e1d;background:#fff}
 .h5-btn.is-reject-solid{background:#e23e1d;border-color:#e23e1d;color:#fff}

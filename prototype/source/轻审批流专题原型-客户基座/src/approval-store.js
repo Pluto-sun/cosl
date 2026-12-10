@@ -1,10 +1,10 @@
 import {reactive} from 'vue'
 
 export const DEMO_USERS = [
-  {id: 'u_li', name: '李建国', dept: '工程技术研究院', title: '项目经理', roles: ['STAFF', 'PROJECT_MGR']},
-  {id: 'u_chen', name: '陈静', dept: '工程技术研究院', title: '部门主管', roles: ['DEPT_MGR', 'MATERIAL_AUDITOR']},
-  {id: 'u_zhao', name: '赵明', dept: '财务与物资管理部', title: '分管领导', roles: ['FINANCE_VP', 'MATERIAL_AUDITOR']},
-  {id: 'u_wang', name: '王芳', dept: '综合管理部', title: '综合办文员', roles: ['ADMIN_OFFICE']},
+  {id: 'u_chen', userId: 202, name: '陈静', dept: '工程技术研究院', title: '部门主管 / 模板管理员', roles: ['DEPT_MGR', 'MATERIAL_AUDITOR', 'LIGHT_TPL_ADMIN'], permissions: ['VIEW', 'INSERT', 'UPDATE', 'PUBLISH', 'DISABLE', 'LAUNCH', 'APPROVE']},
+  {id: 'u_li', userId: 201, name: '李建国', dept: '工程技术研究院', title: '项目经理', roles: ['STAFF', 'PROJECT_MGR'], permissions: ['VIEW', 'LAUNCH', 'APPROVE']},
+  {id: 'u_zhao', userId: 203, name: '赵明', dept: '财务与物资管理部', title: '分管领导 / 模板管理员', roles: ['FINANCE_VP', 'MATERIAL_AUDITOR', 'LIGHT_TPL_ADMIN'], permissions: ['VIEW', 'INSERT', 'UPDATE', 'PUBLISH', 'DISABLE', 'LAUNCH', 'APPROVE']},
+  {id: 'u_wang', userId: 204, name: '王芳', dept: '综合管理部', title: '综合办文员', roles: ['ADMIN_OFFICE'], permissions: ['VIEW', 'LAUNCH', 'APPROVE']},
 ]
 
 export const DEMO_ROLES = [
@@ -12,11 +12,19 @@ export const DEMO_ROLES = [
   {code: 'MATERIAL_AUDITOR', name: '物资审核岗'},
   {code: 'FINANCE_VP', name: '分管财务领导'},
   {code: 'ADMIN_OFFICE', name: '综合办归档员'},
+  {code: 'PROJECT_MGR', name: '项目经理'},
 ]
 
 export const DEMO_DEPTS = ['工程技术研究院', '钻完井液作业部', '财务与物资管理部', '综合管理部']
 
 export const TEMPLATE_CATEGORIES = ['物资与采购', '行政与用印', '费用与差旅', '综合请示']
+
+export const CATEGORY_CODE_MAP = {
+  '物资与采购': 1,
+  '行政与用印': 2,
+  '费用与差旅': 3,
+  '综合请示': 4,
+}
 
 export const FIELD_PALETTE = [
   {type: 'text', label: '单行文本', icon: 'EditPen', defaultProps: {placeholder: '请输入内容', required: true}},
@@ -31,11 +39,33 @@ export const FIELD_PALETTE = [
   {type: 'attachment', label: '附件上传', icon: 'Paperclip', defaultProps: {required: false, tip: '支持 PDF / Word / 图片（复用平台文件服务）'}},
 ]
 
+// 对齐定稿 OpenAPI 与 DDL: 1-IN_PROGRESS / 2-APPROVED / 3-REJECTED / 4-WITHDRAWN
 export const STATUS_META = {
-  IN_PROGRESS: {label: '审批中', tag: 'warning'},
-  APPROVED: {label: '已通过', tag: 'success'},
-  REJECTED: {label: '已驳回', tag: 'danger'},
-  WITHDRAWN: {label: '已撤回', tag: 'info'},
+  IN_PROGRESS: {code: 1, label: '审批中', tag: 'warning'},
+  APPROVED: {code: 2, label: '已通过', tag: 'success'},
+  REJECTED: {code: 3, label: '已驳回', tag: 'danger'},
+  WITHDRAWN: {code: 4, label: '已撤回', tag: 'info'},
+}
+
+export const TPL_STATE_META = {
+  DRAFT: {code: 1, label: '草稿', tag: 'warning'},
+  PUBLISHED: {code: 2, label: '已发布', tag: 'success'},
+  DISABLED: {code: 3, label: '已停用', tag: 'info'},
+}
+
+const STORAGE_KEY = 'cosl-owp-final-m5-v1'
+const clone = x => JSON.parse(JSON.stringify(x))
+
+// 对齐客户 RestErrorVo { code, message, errors }（C-01）
+export function createRestError(code, message, errors = []) {
+  const err = new Error(message)
+  err.code = code
+  err.errors = errors
+  err.response = {
+    status: code === 400 ? 400 : 500,
+    data: {code, message, errors},
+  }
+  return err
 }
 
 let seq = 200
@@ -54,6 +84,15 @@ export function getUserById(id) {
   return DEMO_USERS.find(u => u.id === id) || DEMO_USERS[0]
 }
 
+export function currentUser() {
+  return getUserById(store.currentUserId)
+}
+
+export function hasLightPermission(perm) {
+  const u = currentUser()
+  return Array.isArray(u.permissions) && u.permissions.includes(perm)
+}
+
 export function resolveNodeActors(node, applicant) {
   if (node.type === 'CC') {
     if (node.ccTargetType === 'ROLE') {
@@ -63,14 +102,14 @@ export function resolveNodeActors(node, applicant) {
     return list.length ? list : [DEMO_USERS[3]]
   }
   if (node.approverType === 'DEPT_HEAD') {
-    return [DEMO_USERS[1]] // 陈静（部门主管）
+    return [DEMO_USERS[0]] // 陈静（部门主管）
   }
   if (node.approverType === 'ROLE') {
     const matched = DEMO_USERS.filter(u => u.roles.includes(node.roleCode))
     return matched.length ? matched : [DEMO_USERS[2]]
   }
   const list = (node.userIds || []).map(getUserById)
-  return list.length ? list : [DEMO_USERS[1]]
+  return list.length ? list : [DEMO_USERS[0]]
 }
 
 export function evalCondition(cond, formValues) {
@@ -117,8 +156,8 @@ export function resolveFlowSteps(rootNode, formValues, applicant) {
 
 export function compileToBpmnPreview(tpl) {
   const elements = []
-  const processKey = `light_${tpl.code.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_v${tpl.version}`
-  elements.push({id: 'startEvent_1', bpmnType: 'StartEvent', name: '发起人提交', detail: `表单 Schema V${tpl.version}（${tpl.formSchema.length} 个字段）`})
+  const processKey = `light_${String(tpl.code || 'tpl').toLowerCase().replace(/[^a-z0-9]+/g, '_')}_v${tpl.version || 1}`
+  elements.push({id: 'startEvent_1', bpmnType: 'StartEvent', name: '发起人提交', detail: `表单 Schema V${tpl.version || 1}（${(tpl.formSchema || []).length} 个字段）`})
 
   let idx = 1
   function walk(node, branchTag = '') {
@@ -175,13 +214,15 @@ export function compileToBpmnPreview(tpl) {
 
   walk(tpl.flowTree?.child)
   elements.push({id: 'endEvent_1', bpmnType: 'EndEvent', name: '审批结束归档', detail: '自动更新审批单终态并触发结束通知'})
-  return {processKey, version: tpl.version, elements}
+  return {processKey, version: tpl.version || 1, elements}
 }
 
 function buildSeedTemplates() {
   return [
     {
       id: 'TPL-1001',
+      numId: 140100000000001,
+      versionId: 140100000000102,
       code: 'LAB_MATERIAL',
       name: '实验室物资领用申请',
       category: '物资与采购',
@@ -265,6 +306,8 @@ function buildSeedTemplates() {
     },
     {
       id: 'TPL-1002',
+      numId: 140100000000002,
+      versionId: 140100000000201,
       code: 'TRAVEL_REIMBURSE',
       name: '项目差旅与费用报销',
       category: '费用与差旅',
@@ -309,11 +352,13 @@ function buildSeedTemplates() {
     },
     {
       id: 'TPL-1003',
+      numId: 140100000000003,
+      versionId: 140100000000301,
       code: 'SEAL_APPLY',
       name: '合同与文件用印申请',
       category: '行政与用印',
       color: '#0B7A75',
-      description: '对外协议、技术确认函、资质证明盖章使用审批。',
+      description: '对外协议、技术确认函、资质证明盖章使用审批（仅工程技术研究院 / 综合管理部可见）。',
       visibility: {scope: 'DEPT', depts: ['工程技术研究院', '综合管理部'], roles: []},
       status: 'PUBLISHED',
       version: 1,
@@ -352,12 +397,14 @@ function buildSeedTemplates() {
     },
     {
       id: 'TPL-1004',
+      numId: 140100000000004,
+      versionId: 140100000000401,
       code: 'INTERNAL_MEMO',
       name: '部门内部请示签报',
       category: '综合请示',
       color: '#6C5CE7',
       description: '草稿状态示例：业务管理员可继续完善表单和节点后发布。',
-      visibility: {scope: 'ALL', depts: [], roles: []},
+      visibility: {scope: 'ROLE', depts: [], roles: ['PROJECT_MGR', 'DEPT_MGR']},
       status: 'DRAFT',
       version: 1,
       updatedAt: '2026-12-09 09:05',
@@ -391,6 +438,7 @@ function buildSeedInstances(templates) {
   return [
     {
       id: 'AP-20261209-001',
+      numId: 150100000000001,
       templateId: t1.id,
       templateName: t1.name,
       templateVersion: t1.version,
@@ -401,7 +449,8 @@ function buildSeedInstances(templates) {
       createdAt: '2026-12-09 09:15',
       status: 'IN_PROGRESS',
       currentStepIndex: 0,
-      frozenFormSchema: JSON.parse(JSON.stringify(t1.formSchema)),
+      version: 1,
+      frozenFormSchema: clone(t1.formSchema),
       formValues: {
         itemName: '高温高压流变仪转子组件 × 2 套',
         dept: '工程技术研究院',
@@ -432,6 +481,7 @@ function buildSeedInstances(templates) {
     },
     {
       id: 'AP-20261209-002',
+      numId: 150100000000002,
       templateId: t1.id,
       templateName: t1.name,
       templateVersion: t1.version,
@@ -442,7 +492,8 @@ function buildSeedInstances(templates) {
       createdAt: '2026-12-08 14:20',
       status: 'IN_PROGRESS',
       currentStepIndex: 1,
-      frozenFormSchema: JSON.parse(JSON.stringify(t1.formSchema)),
+      version: 2,
+      frozenFormSchema: clone(t1.formSchema),
       formValues: {
         itemName: '耐盐抗高温降滤失剂中试样品（50kg）',
         dept: '钻完井液作业部',
@@ -473,6 +524,7 @@ function buildSeedInstances(templates) {
     },
     {
       id: 'AP-20261208-003',
+      numId: 150100000000003,
       templateId: t2.id,
       templateName: t2.name,
       templateVersion: t2.version,
@@ -483,7 +535,8 @@ function buildSeedInstances(templates) {
       createdAt: '2026-12-07 10:00',
       status: 'REJECTED',
       currentStepIndex: 1,
-      frozenFormSchema: JSON.parse(JSON.stringify(t2.formSchema)),
+      version: 2,
+      frozenFormSchema: clone(t2.formSchema),
       formValues: {
         tripTitle: '塘沽作业基地钻井液配液站现场调试',
         tripRange: ['2026-12-01', '2026-12-04'],
@@ -506,6 +559,7 @@ function buildSeedInstances(templates) {
     },
     {
       id: 'AP-20261206-004',
+      numId: 150100000000004,
       templateId: t3.id,
       templateName: t3.name,
       templateVersion: t3.version,
@@ -516,7 +570,8 @@ function buildSeedInstances(templates) {
       createdAt: '2026-12-06 09:30',
       status: 'APPROVED',
       currentStepIndex: 2,
-      frozenFormSchema: JSON.parse(JSON.stringify(t3.formSchema)),
+      version: 2,
+      frozenFormSchema: clone(t3.formSchema),
       formValues: {
         docTitle: '2026 年度油化外协检测技术确认函',
         sealType: '研究院技术章',
@@ -543,22 +598,45 @@ function buildSeedInstances(templates) {
   ]
 }
 
-const initialTemplates = buildSeedTemplates()
+function loadInitial() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    if (Array.isArray(raw?.templates) && Array.isArray(raw?.instances)) {
+      // 兼容过渡状态名自动迁移为定稿 OpenAPI 枚举
+      raw.instances.forEach(i => {
+        if (i.status === 'RUNNING') i.status = 'IN_PROGRESS'
+        if (i.status === 'REVOKED') i.status = 'WITHDRAWN'
+      })
+      return raw
+    }
+  } catch {}
+  const templates = buildSeedTemplates()
+  return {currentUserId: 'u_chen', templates, instances: buildSeedInstances(templates)}
+}
+
+const init = loadInitial()
 export const store = reactive({
-  currentUserId: 'u_chen', // 默认部门主管，一进入就能在「待我审批」看到待办并体验一键审批
-  templates: initialTemplates,
-  instances: buildSeedInstances(initialTemplates),
+  currentUserId: init.currentUserId || 'u_chen',
+  templates: init.templates,
+  instances: init.instances,
 })
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      currentUserId: store.currentUserId,
+      templates: store.templates,
+      instances: store.instances,
+    }))
+  } catch {}
+}
 
 export function resetStore() {
   const tpls = buildSeedTemplates()
   store.templates.splice(0, store.templates.length, ...tpls)
   store.instances.splice(0, store.instances.length, ...buildSeedInstances(tpls))
   store.currentUserId = 'u_chen'
-}
-
-export function currentUser() {
-  return getUserById(store.currentUserId)
+  persist()
 }
 
 export function isPendingForUser(inst, userId) {
@@ -577,49 +655,80 @@ export function canWithdraw(inst, userId) {
   return !inst.steps.some(s => s.type === 'APPROVER' && s.actors.some(a => a.decision === 'APPROVED' || a.decision === 'REJECTED'))
 }
 
+export function getInstancePermissions(inst, userId = store.currentUserId) {
+  const pending = isPendingForUser(inst, userId)
+  return {
+    canApprove: pending,
+    canReject: pending,
+    canWithdraw: canWithdraw(inst, userId),
+    canCopyReinitiate: (inst.status === 'REJECTED' || inst.status === 'WITHDRAWN') && inst.applicantId === userId,
+  }
+}
+
+export function isTemplateVisibleToUser(tpl, user = currentUser()) {
+  if (tpl.status !== 'PUBLISHED') return false
+  const vis = tpl.visibility || {scope: 'ALL'}
+  if (vis.scope === 'DEPT' && vis.depts?.length && !vis.depts.includes(user.dept)) return false
+  if (vis.scope === 'ROLE' && vis.roles?.length && !vis.roles.some(r => user.roles.includes(r))) return false
+  return true
+}
+
 export function saveTemplate(tpl, publish = false) {
-  const copy = JSON.parse(JSON.stringify(tpl))
+  const copy = clone(tpl)
   copy.updatedAt = nowStr()
   const idx = store.templates.findIndex(t => t.id === copy.id)
   if (publish) {
     copy.status = 'PUBLISHED'
     if (idx >= 0 && store.templates[idx].status === 'PUBLISHED') {
       copy.version = (store.templates[idx].version || 1) + 1
+    } else if (idx >= 0 && !copy.version) {
+      copy.version = 1
     }
+    copy.versionId = (copy.versionId || 140100000000500) + 1
   }
   if (idx >= 0) {
     store.templates.splice(idx, 1, copy)
   } else {
-    copy.id = `TPL-${1000 + store.templates.length + 1}`
+    const num = 1000 + store.templates.length + 1
+    copy.id = `TPL-${num}`
+    copy.numId = 140100000000000 + store.templates.length + 1
+    copy.versionId = 140100000000000 + (store.templates.length + 1) * 100 + (copy.version || 1)
     store.templates.unshift(copy)
   }
+  persist()
   return copy
 }
 
 export function toggleTemplateStatus(tplId) {
   const t = store.templates.find(x => x.id === tplId)
-  if (!t) return
+  if (!t) throw createRestError(400, '审批模板不存在')
   t.status = t.status === 'PUBLISHED' ? 'DISABLED' : 'PUBLISHED'
   t.updatedAt = nowStr()
+  persist()
+  return t
 }
 
 export function duplicateTemplate(tplId) {
   const src = store.templates.find(x => x.id === tplId)
   if (!src) return null
-  const copy = JSON.parse(JSON.stringify(src))
+  const copy = clone(src)
   copy.id = `TPL-${1000 + store.templates.length + 1}`
+  copy.numId = 140100000000000 + store.templates.length + 1
+  copy.versionId = 140100000000000 + (store.templates.length + 1) * 100 + 1
   copy.code = `${src.code}_COPY`
   copy.name = `${src.name}（副本）`
   copy.status = 'DRAFT'
   copy.version = 1
   copy.updatedAt = nowStr()
   store.templates.unshift(copy)
+  persist()
   return copy
 }
 
-export function launchApproval(templateId, formValues) {
-  const tpl = store.templates.find(t => t.id === templateId)
-  if (!tpl) throw new Error('审批模板不存在')
+export function launchApproval(templateId, formValues, copiedFromInstanceId = null) {
+  const tpl = store.templates.find(t => t.id === templateId || String(t.numId) === String(templateId))
+  if (!tpl) throw createRestError(400, '审批模板不存在')
+  if (tpl.status !== 'PUBLISHED') throw createRestError(400, '仅已发布状态的审批模板允许发起')
   const applicant = currentUser()
   const resolved = resolveFlowSteps(tpl.flowTree, formValues, applicant)
   const steps = resolved.map(s => ({
@@ -639,6 +748,7 @@ export function launchApproval(templateId, formValues) {
 
   const inst = {
     id: `AP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(store.instances.length + 1).padStart(3, '0')}`,
+    numId: 150100000000000 + store.instances.length + 1,
     templateId: tpl.id,
     templateName: tpl.name,
     templateVersion: tpl.version,
@@ -646,17 +756,20 @@ export function launchApproval(templateId, formValues) {
     applicantId: applicant.id,
     applicantName: applicant.name,
     applicantDept: applicant.dept,
+    copiedFromInstanceId,
     createdAt: nowStr(),
     status: 'IN_PROGRESS',
     currentStepIndex: 0,
-    frozenFormSchema: JSON.parse(JSON.stringify(tpl.formSchema)),
-    formValues: JSON.parse(JSON.stringify(formValues)),
+    version: 1,
+    frozenFormSchema: clone(tpl.formSchema),
+    formValues: clone(formValues),
     steps,
     ccUserIds: [],
   }
 
   advancePastCc(inst)
   store.instances.unshift(inst)
+  persist()
   return inst
 }
 
@@ -681,12 +794,12 @@ function advancePastCc(inst) {
 }
 
 export function approveTask(instanceId, comment, operatorId = store.currentUserId) {
-  const inst = store.instances.find(i => i.id === instanceId)
-  if (!inst || inst.status !== 'IN_PROGRESS') throw new Error('当前审批单不可审批')
+  const inst = store.instances.find(i => i.id === instanceId || String(i.numId) === String(instanceId))
+  if (!inst || inst.status !== 'IN_PROGRESS') throw createRestError(400, '当前审批单不可审批')
   const step = inst.steps[inst.currentStepIndex]
-  if (!step || step.type !== 'APPROVER') throw new Error('当前无待审批节点')
+  if (!step || step.type !== 'APPROVER') throw createRestError(400, '当前无待审批节点')
   const actor = step.actors.find(a => a.userId === operatorId && a.decision === 'PENDING')
-  if (!actor) throw new Error('当前账号不是本节点待办审批人')
+  if (!actor) throw createRestError(400, '当前账号不是本节点待办审批人')
 
   actor.decision = 'APPROVED'
   actor.comment = comment?.trim() || '同意'
@@ -709,27 +822,168 @@ export function approveTask(instanceId, comment, operatorId = store.currentUserI
     inst.currentStepIndex += 1
     advancePastCc(inst)
   }
+  inst.version = (inst.version || 1) + 1
+  persist()
   return inst
 }
 
 export function rejectTask(instanceId, comment, operatorId = store.currentUserId) {
-  const inst = store.instances.find(i => i.id === instanceId)
-  if (!inst || inst.status !== 'IN_PROGRESS') throw new Error('当前审批单不可驳回')
+  const inst = store.instances.find(i => i.id === instanceId || String(i.numId) === String(instanceId))
+  if (!inst || inst.status !== 'IN_PROGRESS') throw createRestError(400, '当前审批单不可驳回')
   const step = inst.steps[inst.currentStepIndex]
   const actor = step?.actors.find(a => a.userId === operatorId && a.decision === 'PENDING')
-  if (!actor) throw new Error('当前账号不是本节点待办审批人')
+  if (!actor) throw createRestError(400, '当前账号不是本节点待办审批人')
+  if (!String(comment || '').trim()) throw createRestError(400, '请填写驳回原因', ['comment 不能为空'])
 
   actor.decision = 'REJECTED'
-  actor.comment = comment?.trim() || '驳回'
+  actor.comment = comment.trim()
   actor.actedAt = nowStr()
   step.status = 'REJECTED'
   inst.status = 'REJECTED'
+  inst.version = (inst.version || 1) + 1
+  persist()
   return inst
 }
 
 export function withdrawInstance(instanceId, operatorId = store.currentUserId) {
-  const inst = store.instances.find(i => i.id === instanceId)
-  if (!inst || !canWithdraw(inst, operatorId)) throw new Error('当前审批单已进入审批，不可撤回')
+  const inst = store.instances.find(i => i.id === instanceId || String(i.numId) === String(instanceId))
+  if (!inst || !canWithdraw(inst, operatorId)) throw createRestError(400, '当前审批单已进入审批，不可撤回')
   inst.status = 'WITHDRAWN'
+  inst.version = (inst.version || 1) + 1
+  persist()
   return inst
+}
+
+// ============================================================================
+// REST-aligned Mock Handler（对齐 openapi-3.0.json `/lightApproval/...` 与 PageC）
+// ============================================================================
+export async function handleLightApproval(path, method, d = {}) {
+  // 1. P14 模板分页（返回 PageC: { pageNum, total, results }）
+  const tplPage = path.match(/^\/lightApproval\/template\/(\d+)\/(\d+)$/)
+  if (tplPage && method === 'GET') {
+    const pageNum = Number(tplPage[1])
+    const pageSize = Number(tplPage[2])
+    const kw = String(d.keyword || '').trim().toLowerCase()
+    const filtered = store.templates.filter(t => {
+      if (kw && !t.name.toLowerCase().includes(kw) && !t.code.toLowerCase().includes(kw)) return false
+      if (d.category && t.category !== d.category) return false
+      if (d.state && t.status !== d.state) return false
+      return true
+    })
+    const start = (pageNum - 1) * pageSize
+    return clone({
+      pageNum,
+      total: filtered.length,
+      results: filtered.slice(start, start + pageSize),
+    })
+  }
+
+  // 2. P15 可发起模板
+  if (path === '/lightApproval/template/available' && method === 'GET') {
+    const kw = String(d.keyword || '').trim().toLowerCase()
+    const me = currentUser()
+    return clone(store.templates.filter(t => {
+      if (!isTemplateVisibleToUser(t, me)) return false
+      if (kw && !t.name.toLowerCase().includes(kw)) return false
+      if (d.category && t.category !== d.category) return false
+      return true
+    }))
+  }
+
+  // 3. 模板草稿保存 / 更新
+  if (path === '/lightApproval/template/draft' && (method === 'POST' || method === 'PUT')) {
+    if (!d.name?.trim()) throw createRestError(400, '请填写审批模板名称', ['name 不能为空'])
+    if (!Array.isArray(d.formSchema) || !d.formSchema.length) throw createRestError(400, '请至少添加一个表单字段', ['formSchema 不能为空'])
+    return clone(saveTemplate(d, false))
+  }
+
+  // 4. 模板编译预览 / 发布 / 启停 / 详情
+  const compileMatch = path.match(/^\/lightApproval\/template\/version\/([^/]+)\/compilePreview$/)
+  if (compileMatch && method === 'POST') {
+    const tpl = d.formSchema ? d : store.templates.find(t => String(t.versionId) === compileMatch[1] || t.id === compileMatch[1])
+    if (!tpl) throw createRestError(400, '未找到对应模板版本')
+    return clone(compileToBpmnPreview(tpl))
+  }
+
+  const pubMatch = path.match(/^\/lightApproval\/template\/version\/([^/]+)\/publish$/)
+  if (pubMatch && method === 'POST') {
+    const tpl = d.formSchema ? d : store.templates.find(t => String(t.versionId) === pubMatch[1] || t.id === pubMatch[1])
+    if (!tpl) throw createRestError(400, '未找到待发布模板')
+    return clone(saveTemplate(tpl, true))
+  }
+
+  const stateMatch = path.match(/^\/lightApproval\/template\/([^/]+)\/state$/)
+  if (stateMatch && method === 'POST') {
+    return clone(toggleTemplateStatus(stateMatch[1]))
+  }
+
+  const tplDetail = path.match(/^\/lightApproval\/template\/([^/]+)$/)
+  if (tplDetail && method === 'GET') {
+    const tpl = store.templates.find(t => t.id === tplDetail[1] || String(t.numId) === tplDetail[1])
+    if (!tpl) throw createRestError(400, '审批模板不存在')
+    return clone(tpl)
+  }
+
+  // 5. P15 实时路径预览 & 发起审批
+  if (path === '/lightApproval/instance/previewPath' && method === 'POST') {
+    const tpl = store.templates.find(t => t.id === d.templateId || String(t.numId) === String(d.templateId))
+    if (!tpl) throw createRestError(400, '审批模板不存在')
+    return clone({steps: resolveFlowSteps(tpl.flowTree, d.formData || {}, currentUser())})
+  }
+
+  if (path === '/lightApproval/instance' && method === 'POST') {
+    return clone(launchApproval(d.templateId, d.formData || {}, d.copiedFromInstanceId || null))
+  }
+
+  // 6. P16 审批中心分页（返回 PageC: { pageNum, total, results }；tab=TODO|DONE|CC|INITIATED）
+  const instPage = path.match(/^\/lightApproval\/instance\/(\d+)\/(\d+)$/)
+  if (instPage && method === 'GET') {
+    const pageNum = Number(instPage[1])
+    const pageSize = Number(instPage[2])
+    const tab = String(d.tab || 'TODO').toUpperCase()
+    const uidCur = d.userId || store.currentUserId
+    const kw = String(d.keyword || '').trim().toLowerCase()
+    const base = store.instances.filter(i => {
+      if (tab === 'TODO' || tab === 'PENDING') return isPendingForUser(i, uidCur)
+      if (tab === 'DONE' || tab === 'HANDLED') return isHandledByUser(i, uidCur)
+      if (tab === 'INITIATED' || tab === 'MINE') return i.applicantId === uidCur
+      if (tab === 'CC') return i.ccUserIds?.includes(uidCur)
+      return true
+    })
+    const filtered = base.filter(i => {
+      if (d.state && i.status !== d.state) return false
+      if (kw && !i.id.toLowerCase().includes(kw) && !i.templateName.toLowerCase().includes(kw) && !i.applicantName.toLowerCase().includes(kw)) return false
+      return true
+    })
+    const start = (pageNum - 1) * pageSize
+    return clone({
+      pageNum,
+      total: filtered.length,
+      results: filtered.slice(start, start + pageSize),
+    })
+  }
+
+  // 7. 审批单详情 / 同意 / 驳回 / 撤回 / 复制重提
+  const instAct = path.match(/^\/lightApproval\/instance\/([^/]+)\/(approve|reject|withdraw|copyDraft)$/)
+  if (instAct) {
+    const [, instId, act] = instAct
+    if (act === 'approve' && method === 'POST') return clone(approveTask(instId, d.comment, d.operatorId || store.currentUserId))
+    if (act === 'reject' && method === 'POST') return clone(rejectTask(instId, d.comment, d.operatorId || store.currentUserId))
+    if (act === 'withdraw' && method === 'POST') return clone(withdrawInstance(instId, d.operatorId || store.currentUserId))
+    if (act === 'copyDraft' && method === 'GET') {
+      const inst = store.instances.find(i => i.id === instId || String(i.numId) === instId)
+      if (!inst) throw createRestError(400, '审批单不存在')
+      const tpl = store.templates.find(t => t.id === inst.templateId)
+      return clone({template: tpl, formData: inst.formValues, copiedFromInstanceId: inst.id})
+    }
+  }
+
+  const instDetail = path.match(/^\/lightApproval\/instance\/([^/]+)$/)
+  if (instDetail && method === 'GET') {
+    const inst = store.instances.find(i => i.id === instDetail[1] || String(i.numId) === instDetail[1])
+    if (!inst) throw createRestError(400, '审批单不存在')
+    return clone({...inst, permissions: getInstancePermissions(inst, d.userId || store.currentUserId)})
+  }
+
+  throw createRestError(404, '未支持的轻审批离线接口：' + path)
 }

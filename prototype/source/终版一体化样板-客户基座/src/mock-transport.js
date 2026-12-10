@@ -4,6 +4,7 @@ import { handleRound, resetRounds } from './round-mock.js'
 import { runTrial, seed, units, validateRule, validateSheet, withThreshold } from './rules.js'
 import { handleSignature, resetSignatures } from './signature-mock.js'
 import { handleAuthRecord, resetAuthRecords } from './auth-record-mock.js'
+import { handleLightApproval, resetStore as resetLightApproval } from '../../轻审批流专题原型-客户基座/src/approval-store.js'
 
 const KEY = 'cosl-owp-final-config-v2'
 const clone = x => JSON.parse(JSON.stringify(x))
@@ -25,6 +26,7 @@ export function resetAllDemos() {
   resetSignatures()
   resetAuthRecords()
   resetMeetings()
+  resetLightApproval()
 }
 
 export const stateLabels = {
@@ -38,12 +40,19 @@ export function versionRows(kind, id) {
   return clone(db[kind].filter(v => v.id === Number(id)).sort((a, b) => b.versionNo - a.versionNo))
 }
 
-const fail = msg => {
-  throw Error(msg)
+const fail = (msg, code = 400, errors = []) => {
+  const err = new Error(msg)
+  err.code = code
+  err.errors = errors
+  err.response = { status: code === 400 ? 400 : 500, data: { code, message: msg, errors } }
+  throw err
 }
 
 export async function cAxios(path, method, d = {}) {
   d = d || {}
+  if (path.startsWith('/lightApproval/')) {
+    return handleLightApproval(path, method, d)
+  }
   if (path.startsWith('/signatureAuthRecord/')) {
     return handleAuthRecord(path, method, d)
   }
@@ -100,7 +109,7 @@ export async function cAxios(path, method, d = {}) {
     const page = Number(cfgPage[2])
     const size = Number(cfgPage[3])
     const start = (page - 1) * size
-    return clone({ results: results.slice(start, start + size), total: results.length })
+    return clone({ pageNum: page, total: results.length, results: results.slice(start, start + size) })
   }
 
   if (cfgVersions && method === 'GET') {

@@ -74,3 +74,23 @@ export const meetingCheckInApi = {
   detail: (meetingId, data) => cAxios(`/meetingCheckIn/${meetingId}`, 'GET', data),
   submit: (meetingId, data) => cAxios(`/meetingCheckIn/${meetingId}/submit`, 'POST', data),
 }
+
+// M5 轻审批流管理（P14–P17，对齐 openapi-3.0.json 16 个定稿接口）
+export const lightApprovalApi = {
+  templatePage: (pageNum, pageSize, data) => cAxios(`/lightApproval/template/${pageNum}/${pageSize}`, 'GET', data),
+  availableTemplates: data => cAxios('/lightApproval/template/available', 'GET', data),
+  templateDetail: (templateId, data) => cAxios(`/lightApproval/template/${templateId}`, 'GET', data),
+  createTemplateDraft: data => cAxios('/lightApproval/template/draft', 'POST', data),
+  updateTemplateDraft: data => cAxios('/lightApproval/template/draft', 'PUT', data),
+  compilePreview: (versionId, data) => cAxios(`/lightApproval/template/version/${versionId}/compilePreview`, 'POST', data),
+  publishTemplate: (versionId, data) => cAxios(`/lightApproval/template/version/${versionId}/publish`, 'POST', data),
+  toggleTemplateState: (templateId, data) => cAxios(`/lightApproval/template/${templateId}/state`, 'POST', data),
+  previewPath: data => cAxios('/lightApproval/instance/previewPath', 'POST', data),
+  launchInstance: data => cAxios('/lightApproval/instance', 'POST', data),
+  instancePage: (pageNum, pageSize, data) => cAxios(`/lightApproval/instance/${pageNum}/${pageSize}`, 'GET', data),
+  instanceDetail: instanceId => cAxios(`/lightApproval/instance/${instanceId}`, 'GET'),
+  approveInstance: (instanceId, data) => cAxios(`/lightApproval/instance/${instanceId}/approve`, 'POST', data),
+  rejectInstance: (instanceId, data) => cAxios(`/lightApproval/instance/${instanceId}/reject`, 'POST', data),
+  withdrawInstance: (instanceId, data) => cAxios(`/lightApproval/instance/${instanceId}/withdraw`, 'POST', data),
+  copyDraft: instanceId => cAxios(`/lightApproval/instance/${instanceId}/copyDraft`, 'GET'),
+}

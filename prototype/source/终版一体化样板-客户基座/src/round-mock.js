@@ -334,7 +334,7 @@ export async function handleRound(path, method, d = {}) {
       )
     const p = Number(page[1])
     const s = Number(page[2])
-    return { total: matches.length, results: clone(matches.slice((p - 1) * s, p * s)) }
+    return { pageNum: p, total: matches.length, results: clone(matches.slice((p - 1) * s, p * s)) }
   }
 
   const detail = path.match(/^\/reviewRound\/(\d+)$/)

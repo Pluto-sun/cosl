@@ -14,8 +14,8 @@
    </nav>
    <div class="td-right">
     <el-button size="small" @click="openCompilePreview">预览 Flowable 编译结构</el-button>
-    <el-button size="small" @click="handleSave(false)">保存草稿</el-button>
-    <el-button type="primary" size="small" @click="handleSave(true)">发布上线</el-button>
+    <el-button v-if="canEdit" size="small" @click="handleSave(false)">保存草稿</el-button>
+    <el-button v-if="canPublish" type="primary" size="small" @click="handleSave(true)">发布上线</el-button>
    </div>
   </header>
 
@@ -26,6 +26,9 @@
      <el-form :model="draft" label-width="110px">
       <el-form-item label="审批模板名称" required>
        <el-input v-model="draft.name" maxlength="40" placeholder="如：实验室物资领用申请"/>
+      </el-form-item>
+      <el-form-item label="模板编码" required>
+       <el-input v-model="draft.code" :disabled="Boolean(props.template.id)" maxlength="64" placeholder="大写字母、数字或下划线，如 LAB_MATERIAL"/>
       </el-form-item>
       <el-form-item label="模板分类" required>
        <el-select v-model="draft.category" style="width:100%">
@@ -86,19 +89,21 @@
  </div>
 </template>
 <script setup>
-import {ref} from 'vue'
+import {computed, ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import FormDesigner from './FormDesigner.vue'
 import FlowTreeDesigner from './FlowTreeDesigner.vue'
-import {TEMPLATE_CATEGORIES, DEMO_DEPTS, DEMO_ROLES, saveTemplate, compileToBpmnPreview} from '../approval-store'
+import {TEMPLATE_CATEGORIES, DEMO_DEPTS, DEMO_ROLES, saveTemplate, compileToBpmnPreview, hasLightPermission} from '../approval-store'
 
 const props = defineProps({template: {type: Object, required: true}})
 const emit = defineEmits(['close', 'saved'])
 
 const draft = ref(JSON.parse(JSON.stringify(props.template)))
-const step = ref(2) // 打开即直达表单设计，体验更直观
+const step = ref(props.template.id ? 2 : 1)
 const compileOpen = ref(false)
 const compiled = ref(null)
+const canEdit = computed(() => hasLightPermission('UPDATE'))
+const canPublish = computed(() => hasLightPermission('PUBLISH'))
 
 function openCompilePreview() {
   compiled.value = compileToBpmnPreview(draft.value)

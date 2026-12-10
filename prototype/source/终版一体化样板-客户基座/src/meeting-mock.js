@@ -15,7 +15,8 @@ export const meetingPeople = [
 
 export const typeLabels = { NORMAL: '普通会议', STAGE: '阶段会', REVIEW: '评审会' }
 export const stateLabels = { PLANNED: '未开始', RUNNING: '进行中', ENDED: '已结束', CANCELED: '已取消' }
-export const checkInStateLabels = { NOT_STARTED: '未发起签到', OPEN: '签到进行中', CLOSED: '签到已结束' }
+export const checkInStateLabels = { NOT_STARTED: '未开启', NOT_OPEN: '未开启', OPEN: '签到中', CLOSED: '已结束' }
+export const checkInStateCodes = { NOT_STARTED: 1, NOT_OPEN: 1, OPEN: 2, CLOSED: 3 }
 export const closeReasonLabels = {
   MANUAL: '组织人手动结束',
   SCORING_OPENED: '发起打分自动关闭',
@@ -346,6 +347,7 @@ export async function handleMeeting(path, method, d = {}) {
         (!query || r.title.toLowerCase().includes(query)) &&
         (!d.type || r.type === d.type) &&
         (!d.state || r.state === d.state) &&
+        (!d.checkInState || (r.checkIn?.checkInState === d.checkInState || (d.checkInState === 'NOT_OPEN' && r.checkIn?.checkInState === 'NOT_STARTED'))) &&
         (!d.projectId || r.projectId === Number(d.projectId)) &&
         (!from || r.startAt.slice(0, 10) >= from) &&
         (!to || r.startAt.slice(0, 10) <= to),
@@ -356,13 +358,15 @@ export async function handleMeeting(path, method, d = {}) {
     }
     const results = filtered.slice((p - 1) * s, p * s).map(r => {
       const st = buildCheckInStatus(r)
+      const isStage = r.type === 'STAGE' || !st
       return {
         ...clone(r),
-        checkInState: st?.checkInState || null,
-        checkInProgressText: r.type === 'STAGE' ? '—' : `${checkInStateLabels[st.checkInState]} (${st.summary.signedCount}/${st.summary.eligibleTargetCount})`,
+        checkInState: isStage ? null : st.checkInState,
+        checkInStateCode: isStage ? null : (checkInStateCodes[st.checkInState] || 1),
+        checkInProgressText: isStage ? '—' : `${checkInStateLabels[st.checkInState]} (${st.summary.signedCount}/${st.summary.eligibleTargetCount})`,
       }
     })
-    return { total: filtered.length, results }
+    return { pageNum: p, total: filtered.length, results }
   }
 
   // 2. Normal meeting create/update

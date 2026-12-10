@@ -1,97 +1,155 @@
 <template>
- <div class="la-page">
-  <div class="la-filter-bar">
-   <el-form :model="query" inline class="la-inline-form">
-    <el-form-item label="模板名称">
-     <el-input v-model="query.keyword" clearable placeholder="输入审批模板名称" style="width:220px"/>
-    </el-form-item>
-    <el-form-item label="分类">
-     <el-select v-model="query.category" clearable placeholder="全部分类" style="width:150px">
+ <CPage ref="pageRef" class="cfg-page m5-tpl-page" :form="query" :form-ref="drawerForm" :table-ref="tableRef"
+  resource-code="lightApprovalTemplateApi" search-label="模板名称" search-keyword-field="keyword"
+  :page-api-func="fetchPage" :enable-insert="false" :enable-ai-search="false" :enable-query-tabs="false"
+  :enable-import="false" :enable-export="false" :enable-export-attachments="false"
+  :enable-batch-delete="false" :enable-cross-page-selection="false" @reset-search="resetQuery">
+  <template #header-top>
+   <div class="cfg-controls">
+    <el-form :model="query" inline class="cfg-query" @submit.prevent="applySearch">
+     <el-form-item label="模板名称">
+      <el-input v-model="query.keyword" clearable placeholder="名称或编码"/>
+     </el-form-item>
+     <el-form-item label="模板分类">
+      <el-select v-model="query.category" clearable placeholder="全部分类">
+       <el-option v-for="c in TEMPLATE_CATEGORIES" :key="c" :label="c" :value="c"/>
+      </el-select>
+     </el-form-item>
+     <el-form-item label="状态">
+      <el-select v-model="query.state" clearable placeholder="全部状态">
+       <el-option label="已发布" value="PUBLISHED"/>
+       <el-option label="草稿" value="DRAFT"/>
+       <el-option label="已停用" value="DISABLED"/>
+      </el-select>
+     </el-form-item>
+     <el-form-item>
+      <el-button type="primary" native-type="submit">搜索</el-button>
+      <el-button @click="resetQuery">重置</el-button>
+     </el-form-item>
+    </el-form>
+    <div class="cfg-line cfg-toolbar">
+     <el-button v-if="canInsert" type="primary" @click="createNew">新建审批模板</el-button>
+     <span class="cfg-muted">面向授权业务管理员：3 步零代码配置表单与仿钉钉流程树，发布时版本自增并自动编译部署至平台 Flowable 引擎（历史在途单快照隔离）。</span>
+     <div class="cfg-end m5-role-switch">
+      <span class="cfg-muted">模拟身份：</span>
+      <el-select v-model="store.currentUserId" size="small" style="width:196px" aria-label="切换轻审批模拟身份">
+       <el-option v-for="u in DEMO_USERS" :key="u.id" :label="u.name + '（' + u.title + '）'" :value="u.id"/>
+      </el-select>
+     </div>
+    </div>
+   </div>
+  </template>
+
+  <template v-slot="{hasPermission}">
+   <el-table ref="tableRef" :data="page.data" row-key="id" height="100%" table-layout="auto" highlight-current-row empty-text="暂无匹配的轻审批模板">
+    <el-table-column type="index" label="序号" width="60" :index="i => (page.pageNum - 1) * page.pageSize + i + 1"/>
+    <el-table-column label="模板编码" prop="code" width="145" show-overflow-tooltip/>
+    <el-table-column label="模板名称" min-width="210">
+     <template #default="{row}">
+      <div class="tpl-name-cell">
+       <span class="tpl-badge" :style="{background: row.color || '#065798'}">{{row.name.slice(0,1)}}</span>
+       <div class="tpl-meta">
+        <div class="tpl-title">{{row.name}}</div>
+        <div class="tpl-sub">{{row.description || '—'}}</div>
+       </div>
+      </div>
+     </template>
+    </el-table-column>
+    <el-table-column label="分类" prop="category" width="110"/>
+    <el-table-column label="表单项" width="84">
+     <template #default="{row}">{{row.formSchema.length}} 项</template>
+    </el-table-column>
+    <el-table-column label="可见发起范围" min-width="140">
+     <template #default="{row}">
+      {{formatVisibility(row.visibility)}}
+     </template>
+    </el-table-column>
+    <el-table-column label="版本" width="70">
+     <template #default="{row}">V{{row.version}}</template>
+    </el-table-column>
+    <el-table-column label="状态" width="90">
+     <template #default="{row}">
+      <span :class="'cfg-state-' + row.status">{{TPL_STATE_META[row.status]?.label || row.status}}</span>
+     </template>
+    </el-table-column>
+    <el-table-column label="最近更新" prop="updatedAt" width="148"/>
+    <el-table-column label="操作" width="248" fixed="right">
+     <template #default="{row}">
+      <el-button v-if="canUpdate && hasPermission('UPDATE')" type="primary" @click="$emit('edit', row)">设计编辑</el-button>
+      <el-button v-else type="info" @click="$emit('edit', row)">查看配置</el-button>
+      <el-button v-if="canPublish && hasPermission('UPDATE')" type="info" @click="toggle(row)">{{row.status === 'PUBLISHED' ? '停用' : '启用发布'}}</el-button>
+      <el-button v-if="canInsert && hasPermission('INSERT')" @click="copy(row)">复制</el-button>
+     </template>
+    </el-table-column>
+   </el-table>
+  </template>
+
+  <template #search-form>
+   <el-form ref="drawerForm" :model="query" label-position="top">
+    <el-form-item label="模板分类" prop="category">
+     <el-select v-model="query.category" clearable placeholder="全部分类">
       <el-option v-for="c in TEMPLATE_CATEGORIES" :key="c" :label="c" :value="c"/>
      </el-select>
     </el-form-item>
-    <el-form-item label="状态">
-     <el-select v-model="query.status" clearable placeholder="全部状态" style="width:130px">
+    <el-form-item label="模板状态" prop="state">
+     <el-select v-model="query.state" clearable placeholder="全部状态">
       <el-option label="已发布" value="PUBLISHED"/>
       <el-option label="草稿" value="DRAFT"/>
       <el-option label="已停用" value="DISABLED"/>
      </el-select>
     </el-form-item>
-    <el-form-item>
-     <el-button type="primary" @click="query.keyword = query.keyword.trim()">查询</el-button>
-     <el-button @click="resetQuery">重置</el-button>
-    </el-form-item>
    </el-form>
-   <div class="la-toolbar">
-    <el-button type="primary" @click="createNew">新建审批模板</el-button>
-    <span class="la-hint">面向业务管理员：3 步零代码配置表单与审批流，发布后自动编译部署至平台 Flowable 引擎。</span>
-   </div>
-  </div>
-
-  <div class="la-table-wrap">
-   <el-table :data="filtered" row-key="id" height="100%" highlight-current-row>
-    <el-table-column type="index" label="序号" width="60"/>
-    <el-table-column label="模板名称" min-width="210">
-     <template #default="{row}">
-      <div class="tpl-name-cell">
-       <span class="tpl-badge" :style="{background: row.color || '#065798'}">{{row.name.slice(0,1)}}</span>
-       <div>
-        <div class="tpl-title">{{row.name}}</div>
-        <div class="tpl-sub">{{row.description}}</div>
-       </div>
-      </div>
-     </template>
-    </el-table-column>
-    <el-table-column label="分类" prop="category" width="120"/>
-    <el-table-column label="表单字段" width="95">
-     <template #default="{row}">{{row.formSchema.length}} 项</template>
-    </el-table-column>
-    <el-table-column label="可见范围" width="145">
-     <template #default="{row}">
-      {{row.visibility?.scope==='ALL' ? '全员可发起' : row.visibility?.scope==='DEPT' ? '指定部门('+(row.visibility.depts?.length||0)+')' : '指定角色'}}
-     </template>
-    </el-table-column>
-    <el-table-column label="版本" width="76">
-     <template #default="{row}">V{{row.version}}</template>
-    </el-table-column>
-    <el-table-column label="状态" width="96">
-     <template #default="{row}">
-      <el-tag :type="row.status==='PUBLISHED'?'success':row.status==='DRAFT'?'warning':'info'" size="small">
-       {{row.status==='PUBLISHED'?'已发布':row.status==='DRAFT'?'草稿':'已停用'}}
-      </el-tag>
-     </template>
-    </el-table-column>
-    <el-table-column label="最近更新" prop="updatedAt" width="150"/>
-    <el-table-column label="操作" width="248" fixed="right">
-     <template #default="{row}">
-      <el-button type="primary" size="small" @click="$emit('edit', row)">设计编辑</el-button>
-      <el-button size="small" @click="toggle(row)">{{row.status==='PUBLISHED'?'停用':'启用发布'}}</el-button>
-      <el-button size="small" @click="copy(row)">复制</el-button>
-     </template>
-    </el-table-column>
-   </el-table>
-  </div>
- </div>
+  </template>
+ </CPage>
 </template>
 <script setup>
-import {computed, reactive} from 'vue'
+import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
-import {store, TEMPLATE_CATEGORIES, toggleTemplateStatus, duplicateTemplate, uid} from '../approval-store'
+import CPage from '@/components/CPage.vue'
+import {
+  DEMO_USERS,
+  TEMPLATE_CATEGORIES,
+  TPL_STATE_META,
+  duplicateTemplate,
+  handleLightApproval,
+  hasLightPermission,
+  store,
+  toggleTemplateStatus,
+  uid,
+} from '../approval-store'
 
 const emit = defineEmits(['edit'])
-const query = reactive({keyword: '', category: '', status: ''})
+const pageRef = ref(null)
+const tableRef = ref(null)
+const drawerForm = ref(null)
 
-const filtered = computed(() => store.templates.filter(t => {
-  if (query.keyword && !t.name.includes(query.keyword) && !t.code.includes(query.keyword)) return false
-  if (query.category && t.category !== query.category) return false
-  if (query.status && t.status !== query.status) return false
-  return true
-}))
+const defaults = {keyword: '', category: '', state: ''}
+const query = reactive({...defaults})
+const page = computed(() => pageRef.value?.pageContent || {data: [], pageNum: 1, pageSize: 10})
 
+const canInsert = computed(() => hasLightPermission('INSERT'))
+const canUpdate = computed(() => hasLightPermission('UPDATE'))
+const canPublish = computed(() => hasLightPermission('PUBLISH'))
+
+function fetchPage(pageNum, pageSize, params) {
+  return handleLightApproval(`/lightApproval/template/${pageNum}/${pageSize}`, 'GET', params)
+}
+
+function refresh() {
+  return pageRef.value?.getPageData(true)
+}
+function applySearch() {
+  return pageRef.value?.handleConfirmSearch()
+}
 function resetQuery() {
-  query.keyword = ''
-  query.category = ''
-  query.status = ''
+  Object.assign(query, defaults)
+  return pageRef.value?.handleConfirmSearch()
+}
+
+function formatVisibility(vis) {
+  if (!vis || vis.scope === 'ALL') return '全员可发起'
+  if (vis.scope === 'DEPT') return `指定部门 (${vis.depts?.length || 0})`
+  return `指定角色 (${vis.roles?.length || 0})`
 }
 
 function createNew() {
@@ -129,25 +187,39 @@ function createNew() {
 }
 
 function toggle(row) {
-  toggleTemplateStatus(row.id)
-  ElMessage.success(row.status === 'PUBLISHED' ? `「${row.name}」已启用发布` : `「${row.name}」已停用`)
+  try {
+    const updated = toggleTemplateStatus(row.id)
+    refresh()
+    ElMessage.success(updated.status === 'PUBLISHED' ? `「${updated.name}」已启用发布` : `「${updated.name}」已停用`)
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
 }
 
 function copy(row) {
   const cloned = duplicateTemplate(row.id)
-  if (cloned) ElMessage.success(`已复制草稿「${cloned.name}」`)
+  if (cloned) {
+    refresh()
+    ElMessage.success(`已复制草稿「${cloned.name}」`)
+  }
 }
+
+watch(() => store.templates.map(t => `${t.id}:${t.version}:${t.status}:${t.updatedAt}`).join('|'), () => {
+  refresh()
+})
+
+onMounted(async () => {
+  await nextTick()
+  refresh()
+})
+
+defineExpose({refresh})
 </script>
 <style scoped>
-.la-page{display:flex;flex-direction:column;height:100%;padding:14px 16px;background:#fff;box-sizing:border-box;overflow:hidden}
-.la-filter-bar{border-bottom:1px solid #ebeef5;padding-bottom:10px;margin-bottom:12px}
-.la-inline-form{margin-bottom:6px}
-.la-inline-form .el-form-item{margin-bottom:8px;margin-right:16px}
-.la-toolbar{display:flex;align-items:center;gap:14px}
-.la-hint{font-size:12px;color:#606266}
-.la-table-wrap{flex:1;min-height:0}
-.tpl-name-cell{display:flex;align-items:center;gap:10px}
-.tpl-badge{width:32px;height:32px;border-radius:6px;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.m5-role-switch{display:inline-flex;align-items:center;gap:6px}
+.tpl-name-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.tpl-badge{width:28px;height:28px;border-radius:4px;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tpl-meta{min-width:0}
 .tpl-title{font-weight:600;color:#1f2d3d;line-height:1.3}
-.tpl-sub{font-size:12px;color:#909399;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.tpl-sub{font-size:12px;color:#909399;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px}
 </style>

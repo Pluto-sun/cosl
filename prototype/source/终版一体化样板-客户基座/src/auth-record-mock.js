@@ -225,7 +225,8 @@ export function handleAuthRecord(path, method, d = {}) {
       return true
     })
     const start = (num - 1) * size
-    return clone({ total: rows.length, results: rows.slice(start, start + size) })
+    // PageSignAuthRecord { pageNum, total, results: SignAuthRecordPageVo[] }
+    return clone({ pageNum: num, total: rows.length, results: rows.slice(start, start + size) })
   }
 
   const detailMatch = path.match(/^\/signatureAuthRecord\/(\d+)$/)

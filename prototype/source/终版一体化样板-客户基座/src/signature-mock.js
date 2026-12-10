@@ -230,7 +230,7 @@ export async function handleSignature(path, method, d = {}) {
     )
     const p = Number(page[1])
     const s = Number(page[2])
-    return { total: q.length, results: q.slice((p - 1) * s, p * s).map(row) }
+    return { pageNum: p, total: q.length, results: q.slice((p - 1) * s, p * s).map(row) }
   }
 
   const fileMatch = path.match(/^\/signatureTask\/(\d+)(?:\/(signedFile))?$/)

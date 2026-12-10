@@ -57,21 +57,21 @@
 
   <!-- 底部操作区 -->
   <template #footer>
-   <div v-if="canAct" class="ad-act-box">
+   <div v-if="perms.canApprove || perms.canReject" class="ad-act-box">
     <el-input v-model="comment" placeholder="请输入审批意见（驳回时必填说明原因）" style="margin-bottom:10px"/>
     <div class="ad-act-btns">
      <el-button @click="$emit('close')">关闭</el-button>
      <div class="ad-act-right">
-      <el-button type="danger" plain @click="doReject">驳回（终结）</el-button>
-      <el-button type="primary" @click="doApprove">同意通过</el-button>
+      <el-button v-if="perms.canReject" type="danger" plain @click="doReject">驳回（终结）</el-button>
+      <el-button v-if="perms.canApprove" type="primary" @click="doApprove">同意通过</el-button>
      </div>
     </div>
    </div>
    <div v-else class="ad-act-btns">
     <el-button @click="$emit('close')">关闭</el-button>
     <div class="ad-act-right">
-     <el-button v-if="allowWithdraw" type="warning" plain @click="doWithdraw">撤回申请</el-button>
-     <el-button v-if="instance.status==='REJECTED' || instance.status==='WITHDRAWN'" type="primary" @click="$emit('relaunch', instance)">复制并重新发起</el-button>
+     <el-button v-if="perms.canWithdraw" type="warning" plain @click="doWithdraw">撤回申请</el-button>
+     <el-button v-if="perms.canCopyReinitiate" type="primary" @click="$emit('relaunch', instance)">复制并重新发起</el-button>
     </div>
    </div>
   </template>
@@ -80,14 +80,13 @@
 <script setup>
 import {computed, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {STATUS_META, store, isPendingForUser, canWithdraw, approveTask, rejectTask, withdrawInstance} from '../approval-store'
+import {STATUS_META, store, getInstancePermissions, approveTask, rejectTask, withdrawInstance} from '../approval-store'
 
 const props = defineProps({instance: {type: Object, required: true}})
 const emit = defineEmits(['close', 'relaunch', 'preview-h5'])
 const comment = ref('')
 
-const canAct = computed(() => isPendingForUser(props.instance, store.currentUserId))
-const allowWithdraw = computed(() => canWithdraw(props.instance, store.currentUserId))
+const perms = computed(() => getInstancePermissions(props.instance, store.currentUserId))
 
 function formatFieldValue(f, val) {
   if (val === undefined || val === null || val === '') return '—'

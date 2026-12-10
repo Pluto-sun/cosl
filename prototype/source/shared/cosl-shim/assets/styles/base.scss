@@ -1,0 +1,4 @@
+/* Built-in lightweight @lbtg/sys fallback base styles (used only when client repo & @lbtg/sys package are absent) */
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; padding: 0; }
+.el-container { height: 100%; }

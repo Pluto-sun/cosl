@@ -24,7 +24,7 @@
   </nav>
   <div class="p08-workspace">
    <aside class="submenu-left p08-side" aria-label="业务协同管理菜单">
-    <el-menu class="left-menu" :default-active="active" :default-openeds="['review','seal']" @select="selectTab" :collapse="folded" :collapse-transition="false">
+    <el-menu class="left-menu" :default-active="active" :default-openeds="['review','seal','lightApproval']" @select="selectTab" :collapse="folded" :collapse-transition="false">
      <el-menu-item index="flow"><el-icon><IconConnection/></el-icon><template #title>业务流程管理</template></el-menu-item>
      <el-sub-menu index="review">
       <template #title><el-icon><IconDocumentChecked/></el-icon><span>评审流程管理</span></template>
@@ -38,6 +38,12 @@
       <template #title><el-icon><IconEditPen/></el-icon><span>签章管理</span></template>
       <el-menu-item index="authRecord">认证记录</el-menu-item>
       <el-menu-item index="signature">签署记录</el-menu-item>
+     </el-sub-menu>
+     <el-sub-menu index="lightApproval">
+      <template #title><el-icon><IconChecked/></el-icon><span>轻审批流管理</span></template>
+      <el-menu-item index="lightTemplate">审批模板管理</el-menu-item>
+      <el-menu-item index="lightLaunch">发起审批</el-menu-item>
+      <el-menu-item index="lightCenter">审批中心</el-menu-item>
      </el-sub-menu>
     </el-menu>
     <button type="button" class="p08-side-divider" :aria-label="folded?'展开侧栏':'折叠侧栏'" @click="folded=!folded">
@@ -61,12 +67,21 @@
     <MeetingPage v-else-if="active==='meeting'" :key="'meeting'+refreshKey"/>
     <AuthRecordPage v-else-if="active==='authRecord'" :key="'authRecord'+refreshKey"/>
     <SignaturePage v-else-if="active==='signature'" :key="'signature'+refreshKey"/>
+    <TemplateManage v-else-if="active==='lightTemplate'" :key="'lightTemplate'+refreshKey" @edit="editingTemplate=$event"/>
+    <LaunchApproval v-else-if="active==='lightLaunch'" :key="'lightLaunch'+refreshKey" @launched="onLightLaunched"/>
+    <ApprovalCenter v-else-if="active==='lightCenter'" ref="lightCenterRef" :key="'lightCenter'+refreshKey" @go-launch="active='lightLaunch'" @preview-h5="h5PreviewInst=$event"/>
    </section>
   </div>
+  <TemplateDesigner v-if="editingTemplate" :template="editingTemplate" @close="editingTemplate=null" @saved="editingTemplate=null"/>
+  <el-dialog v-if="h5PreviewInst" :model-value="true" title="海能 Work 手机 H5 审批效果预览（P17）" width="460px" draggable @close="h5PreviewInst=null">
+   <div style="max-height:74vh;overflow:auto;border:1px solid #e4e7ed;border-radius:10px">
+    <WorkApprovalH5 :instance-id="h5PreviewInst.id" embedded @close="h5PreviewInst=null"/>
+   </div>
+  </el-dialog>
  </div>
 </template>
 <script setup>
-import {ref} from 'vue'
+import {nextTick,ref} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
 import logo from '@/assets/imgs/cosl-logo.png?inline'
 import FlowReusePage from './views/FlowReusePage.vue'
@@ -78,6 +93,11 @@ import AuthRecordPage from './views/AuthRecordPage.vue'
 import SignaturePage from './views/SignaturePage.vue'
 import WorkScore from './views/WorkScore.vue'
 import WorkCheckIn from './views/WorkCheckIn.vue'
+import TemplateManage from '../../轻审批流专题原型-客户基座/src/views/TemplateManage.vue'
+import LaunchApproval from '../../轻审批流专题原型-客户基座/src/views/LaunchApproval.vue'
+import ApprovalCenter from '../../轻审批流专题原型-客户基座/src/views/ApprovalCenter.vue'
+import TemplateDesigner from '../../轻审批流专题原型-客户基座/src/views/TemplateDesigner.vue'
+import WorkApprovalH5 from '../../轻审批流专题原型-客户基座/src/views/WorkApprovalH5.vue'
 import {completeLaunchExpert,getLaunch,resetLaunch,requestLaunchCorrection} from './launch-demo'
 import {resetAllDemos} from './mock-transport'
 
@@ -97,6 +117,9 @@ const tabDefs = [
   { name: 'signature', label: '签署记录', icon: 'EditPen' },
   { name: 'launch', label: '立项评审发起', icon: 'Files' },
   { name: 'flow', label: '流程定义管理', icon: 'Connection' },
+  { name: 'lightTemplate', label: '审批模板管理', icon: 'Setting' },
+  { name: 'lightLaunch', label: '发起审批', icon: 'Promotion' },
+  { name: 'lightCenter', label: '审批中心', icon: 'Checked' },
 ]
 
 const workOnly = document.body.dataset.entry === 'work'
@@ -107,8 +130,16 @@ const demoRound = ref(getLaunch())
 const folded = ref(false)
 const active = ref('sheet')
 const refreshKey = ref(0)
+const editingTemplate = ref(null)
+const h5PreviewInst = ref(null)
+const lightCenterRef = ref(null)
 
 function selectTab(key){ active.value = key }
+async function onLightLaunched(inst){
+  active.value = 'lightCenter'
+  await nextTick()
+  lightCenterRef.value?.openInstance(inst.id)
+}
 function handleCompleted(data){
   if(workOnly)return
   try{demoRound.value=completeLaunchExpert(data)}catch(e){ElMessage.error(e.message)}
@@ -123,6 +154,8 @@ async function reset(){
   resetAllDemos()
   resetLaunch()
   demoRound.value=null
+  editingTemplate.value=null
+  h5PreviewInst.value=null
   refreshKey.value++
   ElMessage.success('已重置')
 }

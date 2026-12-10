@@ -1,5 +1,5 @@
 <template>
- <el-dialog :model-value="true" :title="`发起审批 · ${template.name}（V${template.version}）`" width="680px" :close-on-click-modal="false" @close="$emit('close')">
+ <el-dialog :model-value="true" :title="`发起审批 · ${template.name}（V${template.version}）`" width="680px" :close-on-click-modal="false" draggable @close="$emit('close')">
   <el-form label-position="top" class="df-form">
    <el-form-item v-for="f in template.formSchema" :key="f.key" :required="f.required">
     <template #label>
@@ -72,6 +72,7 @@ import {DEMO_DEPTS, DEMO_USERS, currentUser, launchApproval, resolveFlowSteps} f
 const props = defineProps({
   template: {type: Object, required: true},
   initialValues: {type: Object, default: null},
+  copiedFromInstanceId: {type: String, default: null},
 })
 const emit = defineEmits(['close', 'submitted'])
 
@@ -108,7 +109,7 @@ function submit() {
       return ElMessage.warning(`请填写必填项「${f.label}」`)
     }
   }
-  const inst = launchApproval(props.template.id, values)
+  const inst = launchApproval(props.template.id, values, props.copiedFromInstanceId || null)
   ElMessage.success(`审批单 ${inst.id} 已发起`)
   emit('submitted', inst)
 }

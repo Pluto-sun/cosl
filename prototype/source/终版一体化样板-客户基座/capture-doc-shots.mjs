@@ -7,8 +7,8 @@ import path from 'node:path'
 import os from 'node:os'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
-const htmlDir = path.resolve(root, '../../终版技术评审设计/前端原型')
-const outDir = path.resolve(root, '../../终版技术评审设计/Apifox导入包/2-前端设计文档/images')
+const htmlDir = path.resolve(root, '../../前端原型')
+const outDir = path.resolve(root, '../../../docs/终版技术评审设计/Apifox导入包/2-前端设计文档/images')
 const chrome = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const profile = await mkdtemp(path.join(os.tmpdir(), 'cosl-doc-shots-'))
 
@@ -85,7 +85,7 @@ try {
   await c('Page.navigate', { url: pathToFileURL(path.join(htmlDir, 'COSL-业务协同管理-PC端全模块-终版评审.html')).href })
   await waitFor('document.readyState==="complete" && !!document.querySelector(".el-table__body tr")', 'PC load')
   await run(`
-    window.clickTab = label => [...document.querySelectorAll('.el-tabs__item')].find(x => x.textContent.includes(label))?.click();
+    window.clickTab = label => [...document.querySelectorAll('.admin-main-tabs .el-tabs__item')].find(x => x.textContent.includes(label))?.click();
     window.row = s => [...document.querySelectorAll('.el-table__body tr')].find(x => x.textContent.includes(s));
     window.btn = (label, rt = document) => [...rt.querySelectorAll('button')].find(x => x.offsetWidth && x.textContent.replace(/[\\ue000-\\uf8ff]/g, '').trim() === label);
     window.dialog = (title = '') => [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.querySelector('.el-dialog__title')?.textContent.includes(title));
@@ -226,6 +226,39 @@ try {
   await waitFor(`!!dialog('签署记录详情') && dialog('签署记录详情').innerText.includes('3 / 3 次')`, 'P11 retry3')
   await shot('p11-detail-retry3')
   await run(`btn('取消', dialog('签署记录详情')).click()`)
+  await waitFor(`!dialog('签署记录详情')`, 'P11 close retry3')
+
+  // M5 P14-P16 shots (inside unified PC all-in-one prototype)
+  await run(`clickTab('审批模板管理')`)
+  await waitFor(`!!row('实验室物资领用申请')`, 'P14 list')
+  await shot('p14-template-list')
+  await run(`btn('设计编辑', row('实验室物资领用申请')).click()`)
+  await waitFor(`document.body.innerText.includes('基础控件库')`, 'P14 form designer')
+  await shot('p14-form-designer')
+  await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
+  await waitFor(`document.body.innerText.includes('大额领用（≥ 5000 元）')`, 'P14 flow tree')
+  await shot('p14-flow-tree')
+  await run(`[...document.querySelectorAll('.td-left button')].find(b => b.textContent.includes('返回列表')).click()`)
+  await delay(200)
+
+  await run(`clickTab('发起审批')`)
+  await waitFor(`document.body.innerText.includes('实验室物资领用申请')`, 'P15 launch')
+  await run(`[...document.querySelectorAll('.launch-card')].find(c => c.textContent.includes('实验室物资领用申请')).click()`)
+  await waitFor(`document.body.innerText.includes('实时匹配审批路径')`, 'P15 dynamic form')
+  await run(`(() => { const inp = document.querySelector('.df-num input'); inp.value = '8000'; inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); })()`)
+  await waitFor(`document.body.innerText.includes('物资与分管领导会签')`, 'P15 live route')
+  await shot('p15-launch-form')
+  await run(`btn('取消').click()`)
+  await delay(200)
+
+  await run(`clickTab('审批中心')`)
+  await waitFor(`!!row('AP-20261209-001')`, 'P16 center')
+  await shot('p16-center-list')
+  await run(`btn('立即审批', row('AP-20261209-001')).click()`)
+  await waitFor(`document.body.innerText.includes('审批单详情')`, 'P16 detail drawer')
+  await shot('p16-detail-drawer')
+  await run(`btn('关闭').click()`)
+  await delay(200)
 
   // 2. H5 Mobile Viewport for P07
   await c('Emulation.setDeviceMetricsOverride', { width: 430, height: 880, deviceScaleFactor: 2, mobile: true })
@@ -301,7 +334,21 @@ try {
     await shot(img)
   }
 
-  console.log('All 36 frontend screenshots captured successfully!')
+  // 4. H5 Mobile Viewport for P17 Light Approval
+  await c('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+  const laH5Url = pathToFileURL(path.join(htmlDir, 'COSL-轻审批流-海能Work审批H5-演示原型.html')).href
+  await c('Page.navigate', { url: laH5Url + '?state=pending' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('实验室物资领用申请')`, 'P17 pending')
+  await shot('p17-h5-pending')
+  await run(`[...document.querySelectorAll('.h5-footer button')].find(b => b.textContent.trim()==='同意').click()`)
+  await waitFor(`document.body.innerText.includes('同意该审批申请')`, 'P17 sheet')
+  await shot('p17-h5-sheet')
+  await run(`[...document.querySelectorAll('.h5-sheet-head button')].find(b => b.textContent.trim()==='取消').click()`)
+  await c('Page.navigate', { url: laH5Url + '?state=rejected' })
+  await waitFor(`document.body.innerText.includes('本单已驳回终止')`, 'P17 rejected')
+  await shot('p17-h5-rejected')
+
+  console.log('All 45 frontend screenshots captured successfully!')
 } finally {
   socket?.close()
   child.kill()

@@ -33,18 +33,27 @@
   <template v-slot="{hasPermission,tableSortClass,handleSortChange}">
    <el-table ref="tableRef" height="100%" empty-text="暂无数据" table-layout="auto" highlight-current-row row-key="id"
     :data="pageContent.data" :header-cell-class-name="tableSortClass" @sort-change="handleSortChange">
-    <el-table-column type="index" label="序号" width="72" :index="indexMethod"/>
-    <el-table-column prop="title" label="会议名称" min-width="220" show-overflow-tooltip/>
-    <el-table-column prop="type" label="会议类型" min-width="102"><template #default="{row}">{{typeLabels[row.type]}}</template></el-table-column>
-    <el-table-column prop="projectName" label="关联项目 / 阶段" min-width="210" show-overflow-tooltip>
+    <el-table-column type="index" label="序号" width="56" :index="indexMethod"/>
+    <el-table-column prop="title" label="会议名称" min-width="165" show-overflow-tooltip/>
+    <el-table-column prop="type" label="类型" width="84"><template #default="{row}">{{typeLabels[row.type]}}</template></el-table-column>
+    <el-table-column prop="projectName" label="关联项目 / 阶段" min-width="150" show-overflow-tooltip>
      <template #default="{row}">{{row.projectName || '—'}}<template v-if="row.stageName"> / {{row.stageName}}</template></template>
     </el-table-column>
-    <el-table-column prop="startAt" label="开始时间" min-width="156"/>
-    <el-table-column prop="endAt" label="结束时间" min-width="156"/>
-    <el-table-column prop="roomNo" label="房间号" min-width="86"><template #default="{row}">{{row.roomNo || '—'}}</template></el-table-column>
-    <el-table-column prop="state" label="会议状态" min-width="92"><template #default="{row}">{{stateLabels[row.state]}}</template></el-table-column>
-    <el-table-column prop="checkInProgressText" label="签到状态" min-width="140"><template #default="{row}">{{row.checkInProgressText || '—'}}</template></el-table-column>
-    <el-table-column label="操作" width="260" fixed="right">
+    <el-table-column prop="startAt" label="开始时间" width="138" show-overflow-tooltip/>
+    <el-table-column prop="roomNo" label="房间号" width="76" show-overflow-tooltip><template #default="{row}">{{row.roomNo || '—'}}</template></el-table-column>
+    <el-table-column prop="state" label="会议状态" width="82"><template #default="{row}">{{stateLabels[row.state]}}</template></el-table-column>
+    <el-table-column prop="checkInState" label="签到状态" width="132">
+     <template #default="{row}">
+      <span v-if="!row.checkInState || row.type==='STAGE'">—</span>
+      <span v-else class="p08-ci-cell">
+       <el-tag size="small" :type="row.checkInState==='OPEN' ? 'success' : row.checkInState==='CLOSED' ? 'info' : 'warning'" effect="plain">
+        {{checkInStateLabels[row.checkInState] || row.checkInState}}
+       </el-tag>
+       <span class="p08-ci-ratio">{{(row.checkInProgressText || '').replace(/^[^\(]+/, '')}}</span>
+      </span>
+     </template>
+    </el-table-column>
+    <el-table-column label="操作" width="218" fixed="right">
      <template #default="{row}">
       <el-button type="info" @click="open('detail',row)">查看</el-button>
       <el-button v-if="editableMeeting(row) && hasPermission('UPDATE')" type="info" @click="open('update',row)">修改</el-button>
@@ -64,6 +73,13 @@
    <el-form ref="searchFormRef" :model="form" label-position="top">
     <el-form-item label="会议类型" prop="type"><el-select v-model="form.type" clearable placeholder="全部类型"><el-option v-for="(label,val) in typeLabels" :key="val" :value="val" :label="label"/></el-select></el-form-item>
     <el-form-item label="会议状态" prop="state"><el-select v-model="form.state" clearable placeholder="全部状态"><el-option v-for="(label,val) in stateLabels" :key="val" :value="val" :label="label"/></el-select></el-form-item>
+    <el-form-item label="签到状态" prop="checkInState">
+     <el-select v-model="form.checkInState" clearable placeholder="全部签到状态">
+      <el-option label="未开启" value="NOT_STARTED"/>
+      <el-option label="签到中" value="OPEN"/>
+      <el-option label="已结束" value="CLOSED"/>
+     </el-select>
+    </el-form-item>
     <el-form-item label="关联项目" prop="projectId"><el-select v-model="form.projectId" clearable placeholder="全部项目"><el-option v-for="p in meetingProjects" :key="p.id" :value="p.id" :label="p.name"/></el-select></el-form-item>
     <el-form-item label="开始日期范围" prop="dateRange"><el-date-picker v-model="form.dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期"/></el-form-item>
    </el-form>
@@ -98,10 +114,10 @@ import MeetingDetail from './MeetingDetail.vue'
 import MeetingInsert from './MeetingInsert.vue'
 import MeetingUpdate from './MeetingUpdate.vue'
 import {meetingApi} from '../api/owpApi'
-import {editableMeeting,meetingPeople,meetingProjects,stateLabels,typeLabels} from '../meeting-mock'
+import {checkInStateLabels,editableMeeting,meetingPeople,meetingProjects,stateLabels,typeLabels} from '../meeting-mock'
 const cPageRef=ref(null), tableRef=ref(null), searchFormRef=ref(null), dialog=ref(null)
 const selected=ref(null), attendeeIds=ref([]), saving=ref(false)
-const defaults={title:null,type:null,state:null,projectId:null,dateRange:null,orderBys:'createDate descending'}
+const defaults={title:null,type:null,state:null,checkInState:null,projectId:null,dateRange:null,orderBys:'createDate descending'}
 const form=reactive({...defaults})
 const pageContent=computed(()=>cPageRef.value?.pageContent || {data:[],pageNum:1,pageSize:10})
 const indexMethod=i=>(pageContent.value.pageNum-1)*pageContent.value.pageSize+i+1
@@ -109,6 +125,7 @@ const currentId=computed(()=>selected.value?.id ?? null)
 function formatFilter(value,key){
  if(key==='type')return typeLabels[value]
  if(key==='state')return stateLabels[value]
+ if(key==='checkInState')return checkInStateLabels[value]
  if(key==='projectId')return meetingProjects.find(p=>p.id===value)?.name
  if(key==='dateRange')return value.join(' 至 ')
  return value
@@ -159,5 +176,7 @@ defineExpose({refresh:resetSearch})
 .p08-sheet :deep(.el-table .el-table__cell .cell){padding-inline:12px}
 .p08-sheet :deep(.el-table .el-button--info){--el-button-bg-color:#0083a8;--el-button-border-color:#0083a8;--el-button-hover-bg-color:#128fb0;--el-button-hover-border-color:#128fb0;--el-button-active-bg-color:#006080;--el-button-active-border-color:#006080}
 .p08-row-more{margin-left:12px;vertical-align:middle}
+.p08-ci-cell{display:inline-flex;align-items:center;gap:4px}
+.p08-ci-ratio{font-size:12px;color:var(--el-text-color-secondary)}
 .p08-sheet :deep(.c-page-bottom-zone){padding:14px 0 24px;margin-inline:20px;border-top:1px solid var(--el-border-color-lighter)}
 </style>
