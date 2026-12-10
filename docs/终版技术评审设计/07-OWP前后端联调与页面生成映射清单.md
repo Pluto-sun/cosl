@@ -37,20 +37,20 @@
 ## 二、14 组业务字典（`useDictionary` / `CDictText`）映射清单
 
 > 对齐 `03-数据库建表与回滚脚本.sql` 第七节初始化 SQL 草案与 `cosl-oc-ui-sys-develop/src/composables/useDictionary.js`、`CDictText.vue` 机制。  
-> **差异备注**：下表中 `owp_review_round_state`（第 3 组）与 `owp_sign_auth_state`（第 10 组）**直接按 DDL 表结构注释及 OpenAPI 终版 1..5 真实枚举口径编写**；当前 `03-数据库建表与回滚脚本.sql` 第七节字典初始化 SQL 草案暂少录部分状态项（已通知架构与数据设计师同步补齐），前端模块字典注册与联调验收均以本表 1..5 口径为准。
+> **对齐状态**：已与 `03-数据库建表与回滚脚本.sql` 第七节全部 14 组字典（含 `owp_review_round_state` 与 `owp_sign_auth_state` 完整 1..5 枚举）及 `openapi-3.0.json` 100% 对齐，可直接作为前端模块字典注册与联调验收基线。
 
 | 序号 | `sys_dict_type.code` | 字典名称 | 适用页面 | 真实枚举值（`TINYINT` 编码 -> 枚举名 -> 展示名称） | 备注 / 对齐状态 |
 |---|---|---|---|---|---|
 | 1 | `owp_score_sheet_conclusion_mode` | OWP-评分表个人结论方案 | P03 / P05 / P07 | `1` PASS_FAIL（通过/不通过）、`2` PASS_FAIL_DEFER（通过/不通过/暂缓） | 与 DDL/OpenAPI 一致 |
 | 2 | `owp_template_version_state` | OWP-评分表与规则版本状态 | P03 / P04 | `1` DRAFT（草稿）、`2` PUBLISHED（已发布）、`3` DISABLED（已停用）、`4` SUPERSEDED（历史版本） | 与 DDL/OpenAPI 一致 |
-| 3 | `owp_review_round_state` | OWP-评审轮次状态 | P06 / P09 | `1` READY（筹备中/未开评）、`2` SCORING（评分中）、**`3` CORRECTION（更正待处理）**、`4` CLOSED（已出结论）、`5` CANCELLED（已取消） | **按 DDL/OpenAPI 1..5 真实口径**（待 DDL 第七节字典 SQL 补齐 `3-更正待处理` 并顺延 `4/5`） |
+| 3 | `owp_review_round_state` | OWP-评审轮次状态 | P06 / P09 | `1` READY（准备中）、`2` SCORING（评分中）、`3` CORRECTION（更正待处理）、`4` CLOSED（已出结论）、`5` CANCELLED（已取消） | 已与 `03` 字典 SQL 及 OpenAPI 100% 对齐 |
 | 4 | `owp_review_conclusion` | OWP-评审结论 | P04 / P06 / P07 | `1` PASS（通过）、`2` FAIL（不通过）、`3` DEFER（暂缓） | 与 DDL/OpenAPI 一致 |
 | 5 | `owp_meeting_type` | OWP-会议类型 | P08 / P09 / P10 | `1` NORMAL（普通会议）、`2` STAGE（阶段会）、`3` REVIEW（评审会） | 与 DDL/OpenAPI 一致 |
 | 6 | `owp_meeting_state` | OWP-会议状态 | P08 / P09 / P10 | `1` PLANNED（待开始/未开始）、`2` RUNNING（进行中）、`3` ENDED（已结束）、`4` CANCELED（已取消） | 与 DDL/OpenAPI 一致 |
 | 7 | `owp_meeting_checkin_state` | OWP-会议签到窗口状态 | P08 / P09 / P10 | `1` NOT_OPEN（未开启）、`2` OPEN（签到中）、`3` CLOSED（已结束）；**阶段会 `STAGE` 为 `null`（前端显示 `—`）** | 与 OpenAPI `MeetingPageVo.checkInState` 一致（C-04） |
 | 8 | `owp_signature_state` | OWP-电子签署状态 | P07 / P11 | `1` IN_PROGRESS（处理中）、`2` UNKNOWN（待确认）、`3` SIGN_FAILED（签署失败）、`4` SIGN_SUCCESS（已核验签署）、`5` VOID（已失效） | 与 DDL/OpenAPI 一致 |
 | 9 | `owp_archive_state` | OWP-签后归档状态 | P07 / P11 | `1` QUEUED（待归档）、`2` ARCHIVING/RETRYING（归档中/自动重试中）、`3` NEED_SUPPORT（待运维补归档，需连续 3 次失败）、`4` COMPLETED（已归档）、`5` VOID（已失效） | 与 DDL/OpenAPI 一致 |
-| 10 | `owp_sign_auth_state` | OWP-实名认证状态 | P07 / P13 | **`1` PENDING（待认证）**、`2` AUTHENTICATING（认证中）、`3` PASSED（认证通过）、`4` FAILED（认证不通过）、**`5` EXPIRED（已过期）** | **按 DDL/OpenAPI 1..5 真实口径**（待 DDL 第七节字典 SQL 补齐 `1/5` 并校准 `2/3/4`） |
+| 10 | `owp_sign_auth_state` | OWP-实名认证状态 | P07 / P13 | `1` PENDING（待认证）、`2` AUTHENTICATING（认证中）、`3` PASSED（认证通过）、`4` FAILED（认证不通过）、`5` EXPIRED（链接或证书已过期） | 已与 `03` 字典 SQL 及 OpenAPI 100% 对齐 |
 | 11 | `owp_light_approval_category` | OWP-轻审批模板分类 | P14 / P15 | `1` 物资与采购、`2` 行政与用印、`3` 费用与差旅、`4` 综合请示 | 与 DDL/OpenAPI 一致 |
 | 12 | `owp_light_approval_tpl_state` | OWP-轻审批模板状态 | P14 | `1` DRAFT（草稿）、`2` PUBLISHED（已发布）、`3` DISABLED（已停用）；版本表另含 `4` SUPERSEDED（历史版本） | 与 DDL/OpenAPI 一致 |
 | 13 | `owp_light_approval_inst_state` | OWP-轻审批单状态 | P16 / P17 | `1` IN_PROGRESS（审批中）、`2` APPROVED（已通过）、`3` REJECTED（已驳回）、`4` WITHDRAWN（已撤回） | 与 OpenAPI/DDL 定稿枚举一致 |
