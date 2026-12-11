@@ -6,10 +6,11 @@
     <span class="td-sep">|</span>
     <strong class="td-name">{{draft.name || '未命名模板'}}</strong>
     <el-tag size="small" type="info">V{{draft.version}}</el-tag>
+    <el-tag v-if="draft.formId" size="small" type="primary" effect="plain">表单: {{draft.formId}}</el-tag>
    </div>
    <nav class="td-steps" aria-label="设计器步骤">
     <button type="button" :class="{active: step===1}" @click="step=1"><span>1</span>基础设置</button>
-    <button type="button" :class="{active: step===2}" @click="step=2"><span>2</span>表单设计</button>
+    <button type="button" :class="{active: step===2}" @click="step=2"><span>2</span>绑定零代码表单</button>
     <button type="button" :class="{active: step===3}" @click="step=3"><span>3</span>流程设计</button>
    </nav>
    <div class="td-right">
@@ -65,15 +66,15 @@
     </el-card>
    </div>
 
-   <!-- Step 2: 拖拽表单设计 -->
-   <FormDesigner v-else-if="step===2" v-model="draft.formSchema"/>
+   <!-- Step 2: 绑定客户零代码平台已发布表单 -->
+   <LowCodeFormBinder v-else-if="step===2" v-model="draft.formId" @change="onFormChanged"/>
 
    <!-- Step 3: 仿钉钉节点树 -->
-   <FlowTreeDesigner v-else v-model="draft.flowTree" :form-schema="draft.formSchema"/>
+   <FlowTreeDesigner v-else v-model="draft.flowTree" :form-fields="boundFormFields" :form-id="draft.formId" :form-name="draft.formName"/>
   </main>
 
   <!-- Flowable 自动编译结构预览弹窗 -->
-  <el-dialog v-model="compileOpen" title="Flowable 标准 BPMN 自动编译预览" width="760px" append-to-body>
+  <el-dialog v-model="compileOpen" title="Flowable 标准 BPMN 自动编译预览" width="780px" append-to-body>
    <el-alert type="success" :closable="false" style="margin-bottom:12px"
     :title="`发布时后端将自动调用 Flowable BpmnModel + BpmnAutoLayout 生成标准流程定义：${compiled?.processKey || ''}`"/>
    <el-table v-if="compiled" :data="compiled.elements" border size="small">
@@ -91,31 +92,65 @@
 <script setup>
 import {computed, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import FormDesigner from './FormDesigner.vue'
+import LowCodeFormBinder from './LowCodeFormBinder.vue'
 import FlowTreeDesigner from './FlowTreeDesigner.vue'
-import {TEMPLATE_CATEGORIES, DEMO_DEPTS, DEMO_ROLES, saveTemplate, compileToBpmnPreview, hasLightPermission} from '../approval-store'
+import {
+  DEMO_DEPTS,
+  DEMO_ROLES,
+  TEMPLATE_CATEGORIES,
+  compileToBpmnPreview,
+  getLowCodeFormFields,
+  getLowCodeFormSchema,
+  hasLightPermission,
+  pruneInvalidConditionsForForm,
+  saveTemplate,
+  validateFlowTree,
+} from '../approval-store'
 
 const props = defineProps({template: {type: Object, required: true}})
 const emit = defineEmits(['close', 'saved'])
 
 const draft = ref(JSON.parse(JSON.stringify(props.template)))
+delete draft.value.formSchema
 const step = ref(props.template.id ? 2 : 1)
 const compileOpen = ref(false)
 const compiled = ref(null)
 const canEdit = computed(() => hasLightPermission('UPDATE'))
 const canPublish = computed(() => hasLightPermission('PUBLISH'))
 
+const boundFormFields = computed(() => getLowCodeFormFields(draft.value.formId))
+
+function onFormChanged(formSummary) {
+  draft.value.formId = formSummary.formId
+  draft.value.formName = formSummary.formName
+  const cleared = pruneInvalidConditionsForForm(draft.value.flowTree, formSummary.formId)
+  if (cleared.length) {
+    ElMessage.warning(`已切换绑定表单「${formSummary.formName}」；Step 3 中 ${cleared.length} 条原条件分支（${cleared.join('、')}）引用的旧字段已失效并自动清空，请前往「步骤 3 · 流程设计」重新选择条件字段或删除条件分支。`)
+  } else {
+    ElMessage.success(`已绑定客户零代码平台表单「${formSummary.formName}」（${formSummary.formId}）`)
+  }
+}
+
 function openCompilePreview() {
+  if (!draft.value.formId) return ElMessage.warning('请先在步骤 2 绑定客户零代码平台已发布表单')
+  const errs = validateFlowTree(draft.value.flowTree, draft.value.formId)
+  if (errs.length) return ElMessage.warning(errs[0])
   compiled.value = compileToBpmnPreview(draft.value)
   compileOpen.value = true
 }
 
 function handleSave(publish) {
   if (!draft.value.name?.trim()) return ElMessage.warning('请填写审批模板名称')
-  if (!draft.value.formSchema?.length) return ElMessage.warning('请至少添加一个表单字段')
-  const saved = saveTemplate(draft.value, publish)
-  ElMessage.success(publish ? `已发布「${saved.name}」V${saved.version}，员工现可在「发起审批」中使用` : `已保存草稿「${saved.name}」`)
-  emit('saved', saved)
+  if (!draft.value.formId) return ElMessage.warning('请先在步骤 2 绑定客户零代码平台已发布表单')
+  const schema = getLowCodeFormSchema(draft.value.formId)
+  if (schema) draft.value.formName = schema.formName
+  try {
+    const saved = saveTemplate(draft.value, publish)
+    ElMessage.success(publish ? `已发布「${saved.name}」V${saved.version}，员工现可在「发起审批」中使用` : `已保存草稿「${saved.name}」`)
+    emit('saved', saved)
+  } catch (e) {
+    ElMessage.error(e.message || '保存失败')
+  }
 }
 </script>
 <style scoped>

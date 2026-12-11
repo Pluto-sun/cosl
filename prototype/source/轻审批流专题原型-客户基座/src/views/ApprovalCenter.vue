@@ -92,7 +92,7 @@
   @relaunch="handleRelaunch" @preview-h5="$emit('preview-h5', $event)"/>
 
  <DynamicFormDialog v-if="relaunchCtx" :template="relaunchCtx.template" :initial-values="relaunchCtx.values"
-  :copied-from-instance-id="relaunchCtx.copiedFromInstanceId"
+  :copied-from-instance-id="relaunchCtx.copiedFromInstanceId" :source-form-data-id="relaunchCtx.sourceFormDataId"
   @close="relaunchCtx=null" @submitted="onRelaunched"/>
 </template>
 <script setup>
@@ -101,7 +101,17 @@ import {ElMessage} from 'element-plus'
 import CPage from '@/components/CPage.vue'
 import ApprovalDetailDrawer from './ApprovalDetailDrawer.vue'
 import DynamicFormDialog from './DynamicFormDialog.vue'
-import {DEMO_USERS, STATUS_META, handleLightApproval, isHandledByUser, isPendingForUser, store} from '../approval-store'
+import {
+  DEMO_USERS,
+  STATUS_META,
+  getCopyDraftPayload,
+  getLowCodeFormData,
+  getLowCodeFormFields,
+  handleLightApproval,
+  isHandledByUser,
+  isPendingForUser,
+  store,
+} from '../approval-store'
 
 defineEmits(['go-launch', 'preview-h5'])
 const pageRef = ref(null)
@@ -140,9 +150,10 @@ function resetQuery() {
 }
 
 function summaryOf(row) {
-  const vals = row.formValues || {}
+  const fields = getLowCodeFormFields(row.formId)
+  const vals = getLowCodeFormData(row.formId, row.formDataId)
   const parts = []
-  for (const f of (row.frozenFormSchema || []).slice(0, 2)) {
+  for (const f of fields.slice(0, 2)) {
     const v = vals[f.key]
     if (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) {
       parts.push(`${f.label}：${Array.isArray(v) ? v.join('~') : v}${f.unit || ''}`)
@@ -160,10 +171,20 @@ function currentNodeText(row) {
 }
 
 function handleRelaunch(inst) {
-  const tpl = store.templates.find(t => t.id === inst.templateId)
-  if (!tpl) return ElMessage.error('原模板不存在')
-  selectedId.value = ''
-  relaunchCtx.value = {template: tpl, values: inst.formValues, copiedFromInstanceId: inst.id}
+  try {
+    const draft = getCopyDraftPayload(inst.id)
+    const tpl = store.templates.find(t => t.id === draft.templateId)
+    if (!tpl) return ElMessage.error('原模板不存在')
+    selectedId.value = ''
+    relaunchCtx.value = {
+      template: tpl,
+      values: draft.prefillFormData,
+      copiedFromInstanceId: draft.copiedFromInstanceId,
+      sourceFormDataId: draft.sourceFormDataId,
+    }
+  } catch (e) {
+    ElMessage.error(e.message || '加载回填数据失败')
+  }
 }
 
 function onRelaunched(newInst) {

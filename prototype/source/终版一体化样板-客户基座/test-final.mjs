@@ -30,7 +30,7 @@ const deliveryDir = deliveryDirCandidates.find(d => existsSync(path.join(d, 'ope
 if (deliveryDir) {
   const openapi = JSON.parse(await readFile(path.join(deliveryDir, 'openapi-3.0.json'), 'utf8'))
   assert.equal(openapi.openapi, '3.0.3', 'OpenAPI version must be 3.0.3')
-  assert.ok(Object.keys(openapi.paths).length >= 80, 'OpenAPI must cover M1-M5 endpoints (>=80)')
+  assert.ok(Object.keys(openapi.paths).length >= 90, 'OpenAPI V1.4 must cover M1-M5 endpoints (>=90 paths)')
   assert.ok('code' in (openapi.components.schemas.RestErrorVo?.properties || {}), 'C-01: RestErrorVo must use code')
   assert.ok('pageNum' in (openapi.components.schemas.PageScoreSheet?.properties || {}), 'C-02: PageC must include pageNum')
   assert.ok('PageSignAuthRecord' in openapi.components.schemas, 'C-02: PageSignAuthRecord must exist')
@@ -44,6 +44,8 @@ if (deliveryDir) {
     '/meetingTopic/{topicId}/sessions',
     '/meetingTopic/{topicId}/append',
     '/meetingTopic/{topicId}/state',
+    '/lightApproval/lowCodeForms',
+    '/lightApproval/lowCodeForms/{formId}/fields',
     '/lightApproval/template/{pageNum}/{pageSize}',
     '/lightApproval/template/available',
     '/lightApproval/instance/{pageNum}/{pageSize}',
@@ -54,10 +56,19 @@ if (deliveryDir) {
   ]) {
     assert.ok(reqPath in openapi.paths, 'Missing required path: ' + reqPath)
   }
+  assert.ok('LowCodeFormSummaryVo' in openapi.components.schemas, 'V1.4: LowCodeFormSummaryVo must exist')
+  assert.ok('LowCodeFormFieldVo' in openapi.components.schemas, 'V1.4: LowCodeFormFieldVo must exist')
+  assert.ok('conditionEligible' in (openapi.components.schemas.LowCodeFormFieldVo?.properties || {}), 'V1.4: LowCodeFormFieldVo must include conditionEligible')
+  assert.equal('formSchema' in (openapi.components.schemas.LightApprovalTemplateDraftDto?.properties || {}), false, 'V1.4: LightApprovalTemplateDraftDto must NOT contain formSchema')
+  assert.ok('formId' in (openapi.components.schemas.LightApprovalTemplateDraftDto?.properties || {}), 'V1.4: LightApprovalTemplateDraftDto must include formId')
+  assert.equal('formSchemaSnapshot' in (openapi.components.schemas.LightApprovalInstanceDetailVo?.properties || {}), false, 'V1.4: LightApprovalInstanceDetailVo must NOT contain formSchemaSnapshot')
+  assert.ok('formDataId' in (openapi.components.schemas.LightApprovalInstanceDetailVo?.properties || {}), 'V1.4: LightApprovalInstanceDetailVo must include formDataId')
   const sqlText = await readFile(path.join(deliveryDir, '03-数据库建表与回滚脚本.sql'), 'utf8')
   assert.ok(sqlText.includes('CREATE TABLE `sys_meeting_topic`'), 'DDL must define sys_meeting_topic')
   assert.ok(sqlText.includes("'owp_meeting_topic_state'"), 'DDL must include 15th dict owp_meeting_topic_state')
-  console.log('[PASS] OpenAPI 3.0.3 & DDL V1.3 contract check: paths =', Object.keys(openapi.paths).length)
+  assert.ok(sqlText.includes('`form_data_id`'), 'DDL V1.4 must include form_data_id')
+  assert.ok(sqlText.includes('uk_la_inst_form_data'), 'DDL V1.4 must include uk_la_inst_form_data')
+  console.log('[PASS] OpenAPI 3.0.3 & DDL V1.4 contract check: paths =', Object.keys(openapi.paths).length)
 } else {
   console.log('[SKIP] OpenAPI/SQL file check skipped (no deliveryDir found)')
 }
@@ -276,14 +287,25 @@ const openScoreRes = await cAxios('/reviewRound/3009/openScoring', 'POST', {
 assert.equal(openScoreRes.checkInState, 'CLOSED')
 assert.equal(openScoreRes.checkInCloseReason, 'SCORING_OPENED')
 
-// Verify M5 REST API unit flow (no DEPT_HEAD + publish version isolation + previewPath + launch + withdraw)
+// Verify M5 V1.4 REST API unit flow (lowCodeForms + strict conditionEligible + zero-snapshot + two-step formDataId + withdraw)
 assert.equal(JSON.stringify(laStore.templates).includes('DEPT_HEAD'), false, 'M5 templates must NOT contain DEPT_HEAD')
 assert.equal(JSON.stringify(laStore.templates).includes('部门主管'), false, 'M5 templates must NOT contain 部门主管')
 assert.equal(JSON.stringify(laStore.instances).includes('部门主管'), false, 'M5 instances must NOT contain 部门主管')
+assert.equal(laStore.templates.some(t => 'formSchema' in t), false, 'V1.4: templates must NOT store formSchema')
+assert.equal(laStore.instances.some(i => 'frozenFormSchema' in i || 'formSchemaSnapshot' in i || 'formValues' in i || 'formData' in i), false, 'V1.4: instances must NOT store schema/data snapshots')
+const lowCodeList = await cAxios('/lightApproval/lowCodeForms', 'GET')
+assert.ok(lowCodeList.length >= 4 && lowCodeList.some(f => f.formId === 'LC_FORM_LAB_001' && 'boundByFlow' in f), 'V1.4: GET /lightApproval/lowCodeForms returns published forms')
+const labFieldsRes = await cAxios('/lightApproval/lowCodeForms/LC_FORM_LAB_001/fields', 'GET')
+const eligibleKeys = labFieldsRes.fields.filter(f => f.conditionEligible).map(f => f.key)
+assert.deepEqual(eligibleKeys, ['amount', 'urgency'], 'V1.4: conditionEligible must ONLY be true for required number/select fields')
 const compiledT1 = compileToBpmnPreview(laStore.templates[0])
 assert.equal(JSON.stringify(compiledT1).includes('deptHeadResolver'), false, 'M5 BPMN compile preview must NOT reference deptHeadResolver')
+assert.equal(compiledT1.formId, 'LC_FORM_LAB_001')
 const prevInst = await cAxios('/lightApproval/instance/AP-20261209-001', 'GET')
 assert.equal(prevInst.templateVersion, 2)
+assert.equal(prevInst.formId, 'LC_FORM_LAB_001')
+assert.equal(prevInst.formDataId, 'LC_DATA_20261209_0001')
+assert.ok(Array.isArray(prevInst.formFields) && prevInst.formFields.length > 0 && prevInst.formData.amount === 8600)
 assert.equal(prevInst.status, 'IN_PROGRESS')
 assert.equal(prevInst.permissions.canApprove, true)
 const pathHigh = await cAxios('/lightApproval/instance/previewPath', 'POST', { templateId: 'TPL-1001', formData: { amount: 8000 } })
@@ -291,11 +313,35 @@ assert.ok(pathHigh.steps.some(s => s.title.includes('会签')))
 const pathLow = await cAxios('/lightApproval/instance/previewPath', 'POST', { templateId: 'TPL-1001', formData: { amount: 2000 } })
 assert.equal(pathLow.steps.some(s => s.title.includes('会签')), false)
 laStore.currentUserId = 'u_li'
-const launched = await cAxios('/lightApproval/instance', 'POST', {
-  templateId: 'TPL-1001',
+const beforeCount = laStore.instances.length
+await assert.rejects(
+  () => cAxios('/lowCode/formData/LC_FORM_LAB_001', 'POST', { simulateFailure: true, formData: { amount: 3200 } }),
+  /保存失败/,
+  'V1.4: zero-code form save failure must block flow launch',
+)
+await assert.rejects(
+  () => cAxios('/lightApproval/instance', 'POST', { templateId: 'TPL-1001', formId: 'LC_FORM_LAB_001' }),
+  /formDataId/,
+  'V1.4: cannot launch light approval without valid formDataId',
+)
+assert.equal(laStore.instances.length, beforeCount, 'V1.4: no orphan instance created on failed zero-code save')
+const savedForm = await cAxios('/lowCode/formData/LC_FORM_LAB_001', 'POST', {
   formData: { itemName: '测试备件', dept: '工程技术研究院', amount: 3200, urgency: '常规领用', needDate: '2026-12-20', reason: '单测撤回验证', files: [] },
 })
+assert.ok(savedForm.formDataId.startsWith('LC_DATA_'))
+const launched = await cAxios('/lightApproval/instance', 'POST', {
+  templateId: 'TPL-1001',
+  formId: 'LC_FORM_LAB_001',
+  formDataId: savedForm.formDataId,
+  conditionValues: { amount: 3200, urgency: '常规领用' },
+})
 assert.equal(launched.status, 'IN_PROGRESS')
+assert.equal(launched.formId, 'LC_FORM_LAB_001')
+assert.equal(launched.formDataId, savedForm.formDataId)
+assert.equal('formData' in launched, false, 'V1.4: instance record must not store formData snapshot')
+const copyDraft = await cAxios('/lightApproval/instance/AP-20261208-003/copyDraft', 'GET')
+assert.equal(copyDraft.sourceFormDataId, 'LC_DATA_20261207_0003')
+assert.equal(copyDraft.prefillFormData.amount, 3480)
 const withdrawn = await cAxios(`/lightApproval/instance/${launched.id}/withdraw`, 'POST', {})
 assert.equal(withdrawn.status, 'WITHDRAWN')
 resetAllDemos()
@@ -557,15 +603,34 @@ try {
   await run(`clickTab('流程定义管理')`)
   await waitFor(`document.body.innerText.includes('owp_research_init_v1')`, 'P01/P02 flow tab')
 
-  // M5 (Integrated in Total PC): P14 -> P15 -> P16
+  // M5 V1.4 (Integrated in Total PC): P14 -> P15 -> P16
   await run(`clickTab('审批模板管理')`)
-  await waitFor(`!!row('实验室物资领用申请') && !!btn('新建审批模板')`, 'M5 P14 template list')
+  await waitFor(`!!row('实验室物资领用申请') && document.body.innerText.includes('LC_FORM_LAB_001') && !!btn('新建审批模板')`, 'M5 P14 template list')
   await run(`btn('设计编辑', row('实验室物资领用申请')).click()`)
-  await waitFor(`document.body.innerText.includes('基础控件库') && document.body.innerText.includes('物资名称及规格')`, 'M5 P14 Step 2 form designer')
-  await run(`[...document.querySelectorAll('.fd-pill')].find(p => p.textContent.includes('单行文本')).click()`)
-  await waitFor(`document.body.innerText.includes('共 8 个字段')`, 'M5 P14 add field')
+  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单') && document.body.innerText.includes('不存储表单结构快照') && document.body.innerText.includes('可用于条件分支（必填金额/单选）')`, 'M5 P14 Step 2 low-code form binder')
+  assert.equal(await run(`Boolean(document.querySelector('.fd-pill') || document.body.innerText.includes('基础控件库'))`), false, 'M5 P14 Step 2 must NOT have drag-and-drop designer')
   await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
   await waitFor(`document.body.innerText.includes('大额领用（≥ 5000 元）')`, 'M5 P14 Step 3 flow tree')
+  // Verify condition branch dropdown strictly filters required number/select fields
+  await run(`document.querySelector('.ft-card-cond').click()`)
+  await waitFor(`document.body.innerText.includes('条件分支设置')`, 'M5 P14 condition drawer open')
+  await run(`(() => { const sel = document.querySelector('.el-drawer .el-select'); (sel.querySelector('.el-select__wrapper') || sel).click(); })()`)
+  await waitFor(`[...document.querySelectorAll('.el-select-dropdown__item')].some(i => i.offsetParent && i.textContent.includes('预估金额'))`, 'M5 P14 cond options open')
+  const m5CondOpts = await run(`[...document.querySelectorAll('.el-select-dropdown__item')].filter(i => i.offsetParent).map(i => i.textContent.trim())`)
+  assert.deepEqual(m5CondOpts, ['预估金额（必填金额/数字）', '紧急程度（必填单选）'], 'M5 P14 condition fields must STRICTLY be required number/select only')
+  await run(`document.querySelector('.el-drawer__close-btn')?.click()`)
+  await delay(200)
+  // Verify condition branch deletion (add 3rd branch -> delete single branch; insert ROUTE -> delete whole ROUTE preserves downstream CC)
+  await run(`document.querySelector('.ft-add-branch-btn').click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-col').length === 3`, 'M5 P14 add 3rd branch')
+  await run(`document.querySelectorAll('.ft-del-branch')[1].click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-col').length === 2`, 'M5 P14 delete single branch')
+  await run(`document.querySelector('[aria-label="在发起人后添加节点"]').click()`)
+  await waitFor(`[...document.querySelectorAll('.ft-add-menu button')].some(b => b.offsetParent && b.textContent.includes('条件分支'))`, 'M5 P14 add ROUTE menu')
+  await run(`[...document.querySelectorAll('.ft-add-menu button')].find(b => b.offsetParent && b.textContent.includes('条件分支')).click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 2`, 'M5 P14 insert ROUTE node')
+  await run(`document.querySelector('.ft-del-route-btn').click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 1 && document.body.innerText.includes('抄送综合办备案')`, 'M5 P14 delete whole ROUTE preserves downstream trunk')
   // Verify P14 approver type options: ONLY 指定角色 & 指定人员, NO 部门主管
   await run(`document.querySelector('.ft-card.is-app').click()`)
   await waitFor(`document.body.innerText.includes('审批人类型') && document.body.innerText.includes('指定角色')`, 'M5 P14 approver drawer open')
@@ -581,7 +646,7 @@ try {
   await run(`clickTab('发起审批')`)
   await waitFor(`document.body.innerText.includes('实验室物资领用申请')`, 'M5 P15 launch cards')
   await run(`[...document.querySelectorAll('.launch-card')].find(c => c.textContent.includes('实验室物资领用申请')).click()`)
-  await waitFor(`document.body.innerText.includes('实时匹配审批路径')`, 'M5 P15 dynamic form dialog')
+  await waitFor(`document.body.innerText.includes('实时匹配审批路径') && document.body.innerText.includes('LC_FORM_LAB_001')`, 'M5 P15 dynamic form dialog')
   await run(`(() => { const inp = document.querySelector('.df-num input'); inp.value = '8000'; inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); })()`)
   await waitFor(`document.body.innerText.includes('物资与分管领导会签')`, 'M5 P15 live condition path matched')
   await run(`btn('取消').click()`)
@@ -591,16 +656,16 @@ try {
   await run(`clickTab('审批中心')`)
   await waitFor(`!!row('AP-20261209-001')`, 'M5 P16 approval center TODO list')
   await run(`btn('立即审批', row('AP-20261209-001')).click()`)
-  await waitFor(`document.body.innerText.includes('审批单详情') && document.body.innerText.includes('高温高压流变仪转子组件')`, 'M5 P16 detail drawer')
-  // Confirm frozen V2 snapshot was NOT mutated by P14 V3 publish
+  await waitFor(`document.body.innerText.includes('审批单详情') && document.body.innerText.includes('LC_FORM_LAB_001') && document.body.innerText.includes('LC_DATA_20261209_0001') && document.body.innerText.includes('高温高压流变仪转子组件')`, 'M5 P16 detail drawer')
+  // Confirm V2 workflow version was NOT mutated by P14 V3 publish
   const frozenV2 = await run(`document.querySelector('.ad-banner')?.innerText.includes('V2')`)
-  assert.equal(frozenV2, true, 'M5 version isolation: in-flight instance must keep frozen V2 snapshot after V3 publish')
+  assert.equal(frozenV2, true, 'M5 version isolation: in-flight instance must keep V2 flow version after V3 publish')
   await run(`btn('同意通过').click()`)
   await waitFor(`document.body.innerText.includes('已同意')`, 'M5 P16 approve action')
   await run(`btn('关闭').click()`)
   await delay(200)
 
-  // Switch simulated user to 李建国 and verify rejected copy-relaunch
+  // Switch simulated user to 李建国 and verify rejected copy-relaunch by formDataId
   await run(`(() => { const s = document.querySelector('.m5-role-switch .el-select'); (s.querySelector('.el-select__wrapper') || s).click(); })()`)
   await waitFor(`[...document.querySelectorAll('.el-select-dropdown__item')].some(i => i.offsetParent && i.textContent.includes('李建国'))`, 'M5 user dropdown')
   await run(`[...document.querySelectorAll('.el-select-dropdown__item')].find(i => i.offsetParent && i.textContent.includes('李建国')).click()`)
@@ -610,7 +675,7 @@ try {
   await run(`btn('查看详情', row('AP-20261208-003')).click()`)
   await waitFor(`!!btn('复制并重新发起')`, 'M5 P16 rejected detail shows copy-relaunch')
   await run(`btn('复制并重新发起').click()`)
-  await waitFor(`document.querySelector('.df-form input')?.value.includes('塘沽作业基地')`, 'M5 P16 copy-relaunch prefills form')
+  await waitFor(`document.querySelector('.df-form input')?.value.includes('塘沽作业基地') && document.body.innerText.includes('回填来源: LC_DATA_20261207_0003')`, 'M5 P16 copy-relaunch prefills form by formDataId')
 
   // B. Test Standalone Work H5 HTML (P07)
   const h5Url = pathToFileURL(path.join(htmlDir, 'COSL-海能Work专家评分H5-终版评审.html')).href

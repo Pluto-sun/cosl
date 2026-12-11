@@ -35,25 +35,27 @@
     <div class="h5-info-row"><span class="h5-k">审批单号</span><span class="h5-v mono">{{activeInst.id}}</span></div>
     <div class="h5-info-row"><span class="h5-k">发起人</span><span class="h5-v">{{activeInst.applicantName}} · {{activeInst.applicantDept}}</span></div>
     <div class="h5-info-row"><span class="h5-k">提交时间</span><span class="h5-v">{{activeInst.createdAt}}</span></div>
+    <div class="h5-info-row"><span class="h5-k">零代码表单</span><span class="h5-v mono">{{activeInst.formId}}</span></div>
+    <div class="h5-info-row"><span class="h5-k">表单数据凭证</span><span class="h5-v mono">{{activeInst.formDataId}}</span></div>
    </section>
 
-   <!-- 冻结表单内容卡 -->
+   <!-- 零代码动态只读表单内容卡 -->
    <section class="h5-card">
     <div class="h5-group-title">
      <span class="h5-bar"></span>
      <span class="h5-group-text">申请表单内容</span>
-     <span class="h5-sub-hint">提交冻结只读</span>
+     <span class="h5-sub-hint">零代码实时拉取只读</span>
     </div>
-    <div v-for="f in activeInst.frozenFormSchema" :key="f.key" class="h5-form-row">
+    <div v-for="f in activeFormFields" :key="f.key" class="h5-form-row">
      <div class="h5-fk">{{f.label}}</div>
      <div class="h5-fv">
       <template v-if="f.type==='attachment'">
-       <span v-if="!activeInst.formValues[f.key]?.length" class="h5-muted">无附件</span>
-       <button v-for="(fn, idx) in (activeInst.formValues[f.key]||[])" :key="idx" type="button" class="h5-file-link" @click="previewFile=fn">
+       <span v-if="!activeFormData[f.key]?.length" class="h5-muted">无附件</span>
+       <button v-for="(fn, idx) in (activeFormData[f.key]||[])" :key="idx" type="button" class="h5-file-link" @click="previewFile=fn">
         📎 {{fn}}
        </button>
       </template>
-      <template v-else>{{formatVal(f, activeInst.formValues[f.key])}}</template>
+      <template v-else>{{formatVal(f, activeFormData[f.key])}}</template>
      </div>
     </div>
    </section>
@@ -141,7 +143,7 @@
 </template>
 <script setup>
 import {computed, ref} from 'vue'
-import {STATUS_META, store, approveTask, rejectTask, resetStore} from '../approval-store'
+import {STATUS_META, approveTask, getLowCodeFormData, getLowCodeFormFields, rejectTask, resetStore, store} from '../approval-store'
 
 const props = defineProps({
   instanceId: {type: String, default: ''},
@@ -171,6 +173,9 @@ const activeInst = computed(() => {
   const id = props.embedded && props.instanceId ? props.instanceId : sceneKey.value
   return store.instances.find(i => i.id === id) || store.instances[0]
 })
+
+const activeFormFields = computed(() => (activeInst.value ? getLowCodeFormFields(activeInst.value.formId) : []))
+const activeFormData = computed(() => (activeInst.value ? getLowCodeFormData(activeInst.value.formId, activeInst.value.formDataId) : {}))
 
 const activePendingActorId = computed(() => {
   const inst = activeInst.value

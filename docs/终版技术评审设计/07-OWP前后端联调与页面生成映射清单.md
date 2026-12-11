@@ -1,7 +1,7 @@
 # COSL 业务协同管理 · OWP 前后端联调与页面生成映射清单
 
 > **文档编号**：07（配套 `01-前端开发设计评审.md`、`02-后端开发设计评审.md`、`03-数据库建表与回滚脚本.sql`、`06-目标环境核查表.md`、`openapi-3.0.json`）  
-> **编制日期**：2026-12-11（V1.3-Baseline 普通会议主题与子会议扩展及第 15 组字典对齐版）  
+> **编制日期**：2026-12-11（**V1.4-Baseline 轻审批绑定客户零代码表单及 90 Paths OpenAPI 100% 对齐版**；继承 V1.3 普通会议主题与子会议扩展及 15 组字典对齐）  
 > **核查依据（只读客户参考源码）**：`cosl-oc-ui-sys-develop`（`@lbtg/sys`）、`cosl-oc-h5-sys-develop`（`@lbtg-h5/sys`）、`cosl-oc-h5-owp-develop`（`@lbtg-h5/owp`）及 `cosl-oc-sys`
 
 ---
@@ -15,7 +15,7 @@
 
 | 编号 | 页面名称 | 模块 | 载体 | 目标工程与组件路径 | 生成/开发方式（`/genCode` vs 手写） | 复用客户基座组件 | `resourceCode` & `hasPermission` 按钮权限点 | 路由元数据 / 深链约定 |
 |---|---|---|---|---|---|---|---|---|
-| **P01 / P02** | 流程定义列表与 BPMN 设计器 | M1 | PC | 直接路由复用 `@lbtg/sys` `FlowablePage` | **零生成直接复用**（不新建表、不改写设计器） | `FlowablePage`、`bpmn-js`、`sysRole.list` | 沿用 `sys` 原流程资源权限码（按角色数据范围隔离） | `meta: { resourceId, menuId, title: '流程定义维护' }`；角色候选组写入 `role.code` |
+| **P01 / P02** | 流程定义列表与 BPMN 设计器 | M1 | PC | 直接路由嵌入客户既有 `@lbtg/sys` `FlowablePage`（**不纳入本期定制开发填报范围**） | **零开发直接嵌入**（不新建表、不改写设计器） | `FlowablePage`、`bpmn-js`、`sysRole.list` | 沿用 `sys` 原流程资源权限码（按角色数据范围隔离） | `meta: { resourceId, menuId, title: '流程定义维护' }`；角色候选组写入 `role.code` |
 | **P03** | 评分表管理 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ScoreSheetPage.vue` + `ScoreSheetEditDialog.vue` + `ScoreSheetDetail.vue` | **`/genCode` 生成列表/详情骨架** + 手写 100 分维度动态编辑、版本历史切换与只读预览 | `CPage`、`CDetail`、`CDictText`、`useDictionary` | `scoreSheetApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '评分表管理' }`；通用 100 分制无适用范围列 |
 | **P04** | 评审规则管理与试算 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ReviewRulePage.vue` + `RuleGroupsEditor.vue` + `RuleTrialDialog.vue` | **`/genCode` 生成列表/详情骨架** + 手写两级 AND/OR 条件组、暂缓优先开关与试算弹窗 | `CPage`、`CDetail`、`CDictText` | `reviewRuleApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` / `TRIAL` | `meta: { resourceId, menuId, title: '评审规则管理' }` |
 | **P05** | 发起评审会弹窗 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ReviewLaunchDialog.vue` | **手写业务组件**（嵌入来源业务详情等待节点，不设独立菜单） | `el-dialog`、`el-date-picker`、`CDictText` | `reviewRoundApi`：`LAUNCH`（随来源业务等待节点权限） | 弹窗组件无独立左侧菜单，透传来源页 `resourceId`/`menuId` |
@@ -27,10 +27,10 @@
 | **P11** | 签署记录与补归档运维 | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignatureTaskPage.vue` + `SignatureTaskDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 手写 `UNKNOWN` 查单、3 次自动重试失败门槛补归档 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText`、`cAxiosDownload` | `signatureTaskApi`：`VIEW` / `QUERY_RESULT` / `RETRY_ARCHIVE`（独立运维权限） / `DOWNLOAD` | `meta: { resourceId, menuId, title: '签署记录' }` |
 | **P12** | 测试立项宿主（QA-01） | QA | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/qa/QaProjectDemoPage.vue` | **手写测试沙箱页**（仅 `dev/test/qa` Profile 挂载，不入生产菜单） | `CPage` + `ReviewLaunchDialog` | 仅测试菜单开放 | 生产构建/菜单配置剔除 |
 | **P13** | 实名认证记录（脱敏只读） | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignAuthRecordPage.vue` + `SignAuthRecordDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 禁用新增/编辑/删除 + 扩展【刷新认证状态】 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText` | `signatureAuthRecordApi`：`VIEW` / `SYNC_STATUS`（严禁代发权限） | `meta: { resourceId, menuId, title: '认证记录' }`；分页容器 `PageSignAuthRecord` |
-| **P14** | 轻审批模板管理与 3 步设计器 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/TemplateManagePage.vue` + `TemplateDesigner.vue` + `FormDesigner.vue` + `FlowTreeDesigner.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架**；3 步全屏设计器（10 控件拖拽表单 + 仿钉钉纵向流程树，审批人仅支持「指定角色写 `roleCode`」与「指定人员」+ BPMN 编译预览）**手写自研** | `CPage`、`CDictText`、`vuedraggable@^4.1.0`（宿主已预装锁定，直接复用）+ `sys_user` / `sys_org` 选择器 | `lightApprovalTemplateApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '审批模板管理' }` |
-| **P15** | 发起轻审批 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/LaunchApprovalPage.vue` + `DynamicFormDialog.vue` | **手写动态表单渲染器**（按可见范围分组展示模板 + 10 控件动态表单 + 实时匹配审批路径预览） | `CFileUploader`（附件控件）、`sys_user` / `sys_org` 选择器、`el-dialog` | `lightApprovalInstanceApi`：`LAUNCH`（叠加模板 `visibilityScope` 服务端过滤） | `meta: { resourceId, menuId, title: '发起审批' }` |
-| **P16** | 轻审批中心与审批抽屉 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/ApprovalCenterPage.vue` + `ApprovalDetailDrawer.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架** + 手写四视图 Tab（`TODO/DONE/CC/INITIATED`）、冻结表单抽屉、进度轴与复制重提 | `CPage`、`CDictText`、`el-drawer`、`el-descriptions` | `lightApprovalInstanceApi`：`VIEW` + 后端详情 `permissions { canApprove, canReject, canWithdraw, canCopyReinitiate }` | `meta: { resourceId, menuId, title: '审批中心' }` |
-| **P17** | 海能 Work 轻审批处理页 H5 | M5 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/lightApproval/WorkApprovalDetailPage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式一：白底导航 + 冻结表单只读 + 进度轴 + 底部 Sheet 同意/驳回） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` + `Vant 4` `van-popup` | 共享 `GET /lightApproval/instance/{instanceId}` 的 `permissions` 按钮位 | **已定案**：海能模板 `1021` 深链直达 `/owp/lightApproval/detail?source=hnwork&id={instanceId}`，页内完成审批 |
+| **P14** | 轻审批模板管理与 3 步设计器 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/TemplateManagePage.vue` + `TemplateDesigner.vue` + `LowCodeFormBinder.vue` + `FlowTreeDesigner.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架**；3 步全屏设计器（**拉取绑定客户零代码平台已发布表单 `formId` + 只读结构预览**；仿钉钉纵向流程树，审批人仅支持「指定角色写 `roleCode`」与「指定人员」、条件分支仅限必填金额/单选且支持删除节点 + BPMN 编译预览）**手写自研**（**已取消自建拖拽表单设计器，不再强依赖 `vuedraggable`**） | `CPage`、`CDictText`、`sys_user` / `sys_org` 选择器 + 客户零代码表单元数据适配接口 | `lightApprovalTemplateApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '审批模板管理' }` |
+| **P15** | 发起轻审批 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/LaunchApprovalPage.vue` + `DynamicFormDialog.vue` | **手写动态表单渲染器**（按可见范围分组展示模板 + 按零代码表单 JSON 动态渲染 + 实时匹配审批路径预览 + **两步提交：先调零代码保存得 `formDataId`，再绑定发起流程**） | `CFileUploader`（附件控件）、`sys_user` / `sys_org` 选择器、`el-dialog` + 客户零代码表单数据保存接口 | `lightApprovalInstanceApi`：`LAUNCH`（叠加模板 `visibilityScope` 服务端过滤） | `meta: { resourceId, menuId, title: '发起审批' }` |
+| **P16** | 轻审批中心与审批抽屉 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/ApprovalCenterPage.vue` + `ApprovalDetailDrawer.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架** + 手写四视图 Tab（`TODO/DONE/CC/INITIATED`）、按 `formId + formDataId` 动态只读渲染表单抽屉、进度轴与按 `sourceFormDataId` 回填复制重提 | `CPage`、`CDictText`、`el-drawer`、`el-descriptions` | `lightApprovalInstanceApi`：`VIEW` + 后端详情 `permissions { canApprove, canReject, canWithdraw, canCopyReinitiate }` | `meta: { resourceId, menuId, title: '审批中心' }` |
+| **P17** | 海能 Work 轻审批处理页 H5 | M5 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/lightApproval/WorkApprovalDetailPage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式一：白底导航 + 按 `formId + formDataId` 动态只读渲染零代码表单 + 进度轴 + 底部 Sheet 同意/驳回） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` + `Vant 4` `van-popup` | 共享 `GET /lightApproval/instance/{instanceId}` 的 `permissions` 按钮位 | **已定案**：海能模板 `1021` 深链直达 `/owp/lightApproval/detail?source=hnwork&id={instanceId}`，页内完成审批 |
 
 ---
 
@@ -220,48 +220,49 @@ const owpChildRoutes = [
 
 ---
 
-## 五、`vuedraggable` 依赖边界核查实证与 M5（P14–P17）接口契约核验表
+## 五、V1.4 零代码表单依赖边界说明与 M5（P14–P17）接口契约核验表
 
-### 5.1 `vuedraggable` 依赖边界核查结果（实证）
+### 5.1 V1.4 依赖边界变更（移除自建表单设计器与 `vuedraggable` 必选依赖）
 
-通过对客户 PC 与 H5 基座锁文件的静态核查：
-
-| 仓库 / 文件 | 核查行号 | 实测结果 | 工程建议 |
+| 维度 | V1.2/V1.3 原口径 | V1.4 定稿口径 | 工程落地说明 |
 |---|---|---|---|
-| `cosl-oc-ui-sys-develop/package.json` | L115–L116 | **已预装** `"vuedraggable": "^4.1.0"`（同时含 `"vue3-draggable-resizable": "^1.6.5"`） | 正式 PC 工程 P14 表单设计器**可直接复用宿主既有 `vuedraggable@4.1.0`**，零新增私服审批与发包成本 |
-| `cosl-oc-ui-sys-develop/package-lock.json` | L75、L7535、L8471 | **已锁定** `vuedraggable@4.1.0` + `sortablejs@1.14.0`（私服地址 `http://192.168.43.12:8107/repository/npm-group/vuedraggable/-/vuedraggable-4.1.0.tgz`） | 确认与 Vue `3.5.13` 兼容；实施时建议在 `FormDesigner.vue` 保留「点击添加 + 原生 Drag-and-Drop / `vuedraggable` + 上移/下移按钮」双通道，兼顾键盘无障碍与平板触控 |
-| `cosl-oc-h5-sys-develop/package.json` | L104 | `devDependencies` 含 `"vuedraggable": "4.1.0"` | H5 端仅承担审批处理（P17），不提供表单设计器，无需在 H5 运行时打入拖拽库 |
+| **P14 Step 2 表单来源** | 页面自建 10 控件拖拽表单设计器（复用宿主 `vuedraggable@^4.1.0`） | **彻底移除自建拖拽表单设计器**，改为拉取客户零代码平台已发布表单列表并绑定 `formId` | 组件由 `FormDesigner.vue` 替换为 `LowCodeFormBinder.vue`（只读字段结构预览 + 标注 `conditionEligible` 字段） |
+| **`vuedraggable` 依赖** | 必选复用宿主已预装 `vuedraggable@^4.1.0` | **不再作为 M5 必选依赖**（宿主仍保留该包可供其他模块选用，但 M5 全量页面零拖拽库依赖） | 零新增第三方私服依赖，减少打包体积与内网浏览器兼容风险 |
+| **表单结构与数据存储** | 模板存 `formSchema`，实例冻结 `formSchemaSnapshot` + `formData` | **零快照原则**：因零代码平台已锁定关联流程的表单不可修改，模板仅存 `formId`（+ 展示名 `formName`），实例仅存流程状态与 `formId + formDataId` | P15 提交前先调客户零代码平台持久化接口获取 `formDataId`，失败即阻断，严禁产生孤立实例；P16/P17 实时按 `formId + formDataId` 回显 |
+| **条件分支与节点删除** | 引用数字/单选/部门字段；仅 `branches.length > 2` 可删单分支 | 严格仅允许 **`conditionEligible === true`（必填金额/单选）** 字段；**支持单分支删除（`<2` 支自动拆路由）与整个 `ROUTE` 条件节点直接删除并无损重连下游主干** | `FlowTreeNode.vue` + `FlowTreeDesigner.vue` 双原型同源实现并通过 Headless E2E 验证 |
 
-> **离线原型与开发阶段延后说明**：本仓库 `prototype/source/` 下的离线评审原型 `FormDesigner.vue` 采用**纯原生 HTML5 Drag-and-Drop + 点击添加 + 上移/下移/复制/删除按钮**实现，在无第三方拖拽库依赖的离线环境与内网浏览器中均可零报错稳定运行。正式工程直接复用宿主已预装的 `vuedraggable@^4.1.0`；外部三方/中台联调参数及私服包/PC OWP 源码仓库获取延后至开发与联调阶段，不阻塞当前技术评审交付。
+### 5.2 M5 轻审批流（P14–P17）前端消费接口契约（已与 V1.4 终版 `openapi-3.0.json` 90 paths / 95 ops 100% 对齐）
 
-### 5.2 M5 轻审批流（P14–P17）前端消费接口契约（已与终版 `openapi-3.0.json` 交叉对齐）
-
-以下 16 个接口已与架构定稿 `openapi-3.0.json` 逐一核验无差异（**已定案**：生产网关统一挂载 `/api` 前缀，后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；非 `GET/POST` 经 `X-HTTP-Method-Override` 透传；流程树审批节点仅支持 `ROLE` 指定角色写 `roleCode` 与 `USER` 指定人员）：
+以下 **18 个 `/lightApproval/*` 接口**（含 V1.4 新增 2 个零代码表单适配接口）及客户零代码平台外部数据保存链路，已与架构定稿 `openapi-3.0.json`（90 paths / 95 ops）及 `03-数据库建表与回滚脚本.sql`（`form_id` / `form_data_id` / `uk_la_inst_form_data`）逐一核验无差异（生产网关统一挂载 `/api` 前缀，后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入）：
 
 | 归属页面 | 方法与路径 | 用途 | 关键入参 / Query | 关键出参模型与字段 |
 |---|---|---|---|---|
-| **P14** | `GET /lightApproval/template/{pageNum}/{pageSize}` | 模板管理分页 | `keyword`, `category(1..4)`, `state(1..3)` | `PageLightApprovalTemplate { pageNum, total, results: LightApprovalTemplatePageVo[] }` |
-| **P14** | `GET /lightApproval/template/{templateId}` | 模板详情（含 Schema/流程树） | `versionId?` | `LightApprovalTemplateDetailVo { id, versionId, versionNo, code, name, category, visibilityScope, visibilityOrgIds, visibilityRoleCodes, formSchema[], flowTree, revisionLock }` |
-| **P14** | `POST /lightApproval/template/draft` | 新建模板草稿 | `LightApprovalTemplateDraftDto { code, name, category, visibilityScope, formSchema, flowTree, requestId }` | `{ templateId, versionId, versionNo, revisionLock }` |
-| **P14** | `PUT /lightApproval/template/draft` | 更新或从已发布版派生草稿 | `LightApprovalTemplateDraftDto { templateId, versionId, ..., revisionLock, requestId }` | `{ templateId, versionId, versionNo, revisionLock }` |
-| **P14** | `POST /lightApproval/template/version/{versionId}/compilePreview` | 预览 Flowable 编译节点清单 | 可选草稿快照 | `BpmnCompilePreviewVo { processKey, version, elements[] }` |
+| **P14** | `GET /lightApproval/lowCodeForms` | **【V1.4 新增】**拉取客户零代码平台已发布表单列表 | `keyword?`（名称/编码模糊检索） | `LowCodeFormSummaryVo[] { formId, formCode, formName, category, publishedAt, boundByFlow }` |
+| **P14/P15** | `GET /lightApproval/lowCodeForms/{formId}/fields` | **【V1.4 新增】**拉取指定零代码表单字段 JSON 元数据 | Path: `formId` | `LowCodeFormSchemaVo { formId, formName, fields: LowCodeFormFieldVo[] { key, type, label, required, unit?, options?, conditionEligible } }` |
+| **P14** | `GET /lightApproval/template/{pageNum}/{pageSize}` | 模板管理分页 | `keyword`, `category(1..4)`, `state(1..3)` | `PageLightApprovalTemplate { pageNum, total, results: LightApprovalTemplatePageVo[]（含 formId, formName，无 formSchema） }` |
+| **P14** | `GET /lightApproval/template/{templateId}` | 模板详情（含绑定 `formId` 与流程树） | `versionId?` | `LightApprovalTemplateDetailVo { id, versionId, versionNo, code, name, category, formId, formName, visibilityScope, visibilityOrgIds, visibilityRoleCodes, flowTree, revisionLock }` |
+| **P14** | `POST /lightApproval/template/draft` | 新建模板草稿（绑定 `formId`） | `LightApprovalTemplateDraftDto { code, name, category, formId, formName?, visibilityScope, flowTree, requestId }`（`required` 含 `formId`，无 `formSchema`） | `{ templateId, versionId, versionNo, revisionLock }` |
+| **P14** | `PUT /lightApproval/template/draft` | 更新或从已发布版派生草稿 | `LightApprovalTemplateDraftDto { templateId, versionId, ..., formId, revisionLock, requestId }` | `{ templateId, versionId, versionNo, revisionLock }` |
+| **P14** | `POST /lightApproval/template/version/{versionId}/compilePreview` | 预览 Flowable 编译节点清单 | 可选草稿 | `BpmnCompilePreviewVo { processKey, version, elements[] }` |
 | **P14** | `POST /lightApproval/template/version/{versionId}/publish` | 发布上线并部署 Flowable | `{ revisionLock, requestId }` | `{ templateId, versionId, versionNo, flowableProcessKey, flowableProcDefId }` |
 | **P14** | `POST /lightApproval/template/{templateId}/state` | 启用 / 停用模板 | `{ targetState: 2\|3, requestId }` | `{ templateId, state }` |
-| **P15** | `GET /lightApproval/template/available` | 按当前人可见范围查已发布模板 | `category?`, `keyword?` | `LightApprovalTemplatePageVo[]`（含摘要与 `activeVersionId`） |
-| **P15** | `POST /lightApproval/instance/previewPath` | 发起前实时匹配审批路径 | `{ templateVersionId, formData }` | `{ steps: [{ nodeId, type, title, multiMode, actors[] }] }` |
-| **P15** | `POST /lightApproval/instance` | 提交发起审批（冻结快照） | `{ templateVersionId, formData, attachmentIds[], copiedFromInstanceId?, requestId }` | `LightApprovalInstanceDetailVo` |
+| **P15** | `GET /lightApproval/template/available` | 按当前人可见范围查已发布模板 | `category?`, `keyword?` | `LightApprovalTemplatePageVo[]`（含 `activeVersionId`、`formId`、`formName`） |
+| **P15** | `POST /lightApproval/instance/previewPath` | 发起前实时匹配审批路径 | `{ templateVersionId, formData }` | `{ steps: [{ nodeKey, type, title, multiMode, actors[] }] }` |
+| **P15** | `POST /lightApproval/instance` | 提交发起审批（**先调零代码平台保存表单数据取得 `formDataId`，再调用本接口绑定发起**） | `{ templateVersionId, formId, formDataId, conditionValues?, copiedFromInstanceId?, requestId }`（`required: [templateVersionId, formId, formDataId, requestId]`） | `{ instanceId, instanceNo, flowableProcInstId, state }` |
 | **P16** | `GET /lightApproval/instance/{pageNum}/{pageSize}` | 审批中心四视图分页 | `tab=TODO\|DONE\|CC\|INITIATED`, `keyword?`, `templateId?`, `state(1..4)?` | `PageLightApprovalInstance { pageNum, total, results: LightApprovalInstancePageVo[] }` |
-| **P16/P17** | `GET /lightApproval/instance/{instanceId}` | 审批单详情（PC & H5 共用） | `instanceId` | `LightApprovalInstanceDetailVo { ..., state(1..4), formSchemaSnapshot[], formData, attachments[], tasks[], ccRecords[], permissions: { canApprove, canReject, canWithdraw, canCopyReinitiate } }` |
+| **P16/P17** | `GET /lightApproval/instance/{instanceId}` | 审批单详情（PC & H5 共用，按 `formId + formDataId` 动态拉取只读表单） | `instanceId` | `LightApprovalInstanceDetailVo { ..., state(1..4), formId, formDataId, formFields[], formData, tasks[], ccRecords[], permissions: { canApprove, canReject, canWithdraw, canCopyReinitiate } }`（无 `formSchemaSnapshot`） |
 | **P16/P17** | `POST /lightApproval/instance/{instanceId}/approve` | 同意通过（PC & H5 共用） | `{ taskId, comment?, version, sourceChannel(1-PC\|2-H5), requestId }` | 更新后的状态与下一节点信息 |
 | **P16/P17** | `POST /lightApproval/instance/{instanceId}/reject` | 驳回终结（PC & H5 共用） | `{ taskId, comment(必填), version, sourceChannel(1-PC\|2-H5), requestId }` | `{ instanceId, state: 3(REJECTED) }` |
 | **P16** | `POST /lightApproval/instance/{instanceId}/withdraw` | 发起人撤回（首节点未审前） | `{ version, requestId }` | `{ instanceId, state: 4(WITHDRAWN) }` |
-| **P16** | `GET /lightApproval/instance/{instanceId}/copyDraft` | 复制并重新发起回填数据 | `instanceId` | `{ latestTemplateVersionId, formSchema, prefillFormData, droppedFieldKeys[] }` |
+| **P16** | `GET /lightApproval/instance/{instanceId}/copyDraft` | 复制并重新发起回填数据（按原 `formDataId` 回填） | `instanceId` | `{ copiedFromInstanceId, templateId, activeVersionId, activeVersionNo, formId, sourceFormDataId, formFields[], prefillFormData, droppedFieldLabels[] }` |
+
+> **客户零代码平台表单数据保存与回显联调边界**：P15 点击【提交审批】时，先通过客户零代码平台既有的表单数据持久化接口保存用户填报数据并返回 `formDataId`（离线原型以模拟接口 `POST /lowCode/formData/{formId}` 与 `GET /lowCode/formData/{formId}/{formDataId}` 完整演练该两步契约与失败阻断），具体生产路径与鉴权参数在开发联调阶段对接零代码平台实测确认。
 
 ---
 
 ## 六、M3 普通会议主题与子会议（P08 / P09）前端消费接口契约（V1.3 定稿对齐）
 
-以下 6 个 `/meetingTopic*` 接口及 `MeetingPageVo` 扩展字段已与架构定稿 `openapi-3.0.json`（88 条路径）及 `03-数据库建表与回滚脚本.sql`（`sys_meeting_topic` + 第 15 组字典 `owp_meeting_topic_state`）100% 核验对齐（后端不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；子会议参会人/签到/纪要 100% 复用 `/meeting/{meetingId}/*`）：
+以下 6 个 `/meetingTopic*` 接口及 `MeetingPageVo` 扩展字段已与架构定稿 `openapi-3.0.json`（V1.4 共 90 条路径）及 `03-数据库建表与回滚脚本.sql`（`sys_meeting_topic` + 第 15 组字典 `owp_meeting_topic_state`）100% 核验对齐（后端不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；子会议参会人/签到/纪要 100% 复用 `/meeting/{meetingId}/*`）：
 
 | 归属页面 | 方法与路径 | 用途 | 关键入参 / Query | 关键出参模型与字段 |
 |---|---|---|---|---|

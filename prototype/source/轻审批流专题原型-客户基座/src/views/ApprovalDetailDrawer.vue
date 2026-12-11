@@ -5,6 +5,10 @@
     <div>
      <div class="ad-title">{{instance.templateName}} <el-tag size="small" type="info">V{{instance.templateVersion}}</el-tag></div>
      <div class="ad-sub">发起人：{{instance.applicantName}}（{{instance.applicantDept}}） · 提交时间：{{instance.createdAt}}</div>
+     <div class="ad-binding-row">
+      <el-tag size="small" type="primary" effect="plain">零代码 formId: {{instance.formId}}</el-tag>
+      <el-tag size="small" type="success" effect="plain">数据凭证 formDataId: {{instance.formDataId}}</el-tag>
+     </div>
     </div>
     <div class="ad-banner-right">
      <el-tag :type="STATUS_META[instance.status]?.tag || 'info'" effect="dark">{{STATUS_META[instance.status]?.label}}</el-tag>
@@ -12,17 +16,17 @@
     </div>
    </div>
 
-   <!-- 上半区：冻结动态表单内容 -->
-   <div class="ad-sec-title">表单内容（按提交时版本冻结只读展示）</div>
+   <!-- 上半区：按 formId + formDataId 从客户零代码平台实时拉取动态只读渲染 -->
+   <div class="ad-sec-title">零代码表单内容（按 formId + formDataId 实时拉取只读渲染，不存快照）</div>
    <el-descriptions :column="1" border size="small" class="ad-desc">
-    <el-descriptions-item v-for="f in instance.frozenFormSchema" :key="f.key" :label="f.label">
+    <el-descriptions-item v-for="f in formFields" :key="f.key" :label="f.label">
      <template v-if="f.type==='attachment'">
-      <span v-if="!instance.formValues[f.key]?.length" class="ad-muted">无附件</span>
+      <span v-if="!formData[f.key]?.length" class="ad-muted">无附件</span>
       <div v-else class="ad-files">
-       <el-tag v-for="(fn, idx) in instance.formValues[f.key]" :key="idx" size="small" effect="plain">{{fn}}</el-tag>
+       <el-tag v-for="(fn, idx) in formData[f.key]" :key="idx" size="small" effect="plain">{{fn}}</el-tag>
       </div>
      </template>
-     <template v-else>{{formatFieldValue(f, instance.formValues[f.key])}}</template>
+     <template v-else>{{formatFieldValue(f, formData[f.key])}}</template>
     </el-descriptions-item>
    </el-descriptions>
 
@@ -33,7 +37,7 @@
      <div class="ad-tl-dot"></div>
      <div class="ad-tl-card">
       <div class="ad-tl-head"><strong>发起申请</strong><span>{{instance.createdAt}}</span></div>
-      <div class="ad-tl-actor">{{instance.applicantName}}（{{instance.applicantDept}}）提交表单</div>
+      <div class="ad-tl-actor">{{instance.applicantName}}（{{instance.applicantDept}}）提交表单（绑定 {{instance.formDataId}}）</div>
      </div>
     </div>
 
@@ -80,13 +84,24 @@
 <script setup>
 import {computed, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {STATUS_META, store, getInstancePermissions, approveTask, rejectTask, withdrawInstance} from '../approval-store'
+import {
+  STATUS_META,
+  approveTask,
+  getInstancePermissions,
+  getLowCodeFormData,
+  getLowCodeFormFields,
+  rejectTask,
+  store,
+  withdrawInstance,
+} from '../approval-store'
 
 const props = defineProps({instance: {type: Object, required: true}})
 const emit = defineEmits(['close', 'relaunch', 'preview-h5'])
 const comment = ref('')
 
 const perms = computed(() => getInstancePermissions(props.instance, store.currentUserId))
+const formFields = computed(() => getLowCodeFormFields(props.instance.formId))
+const formData = computed(() => getLowCodeFormData(props.instance.formId, props.instance.formDataId))
 
 function formatFieldValue(f, val) {
   if (val === undefined || val === null || val === '') return '—'
@@ -138,6 +153,7 @@ function doWithdraw() {
 .ad-banner{display:flex;justify-content:space-between;align-items:flex-start;padding:12px 14px;background:#f4f8fc;border:1px solid #d6e6f5;border-radius:8px;margin-bottom:16px}
 .ad-title{font-size:15px;font-weight:700;color:#1f2d3d;display:flex;align-items:center;gap:8px}
 .ad-sub{font-size:12px;color:#606266;margin-top:4px}
+.ad-binding-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ad-banner-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .ad-sec-title{font-size:13px;font-weight:600;color:#1f2d3d;padding-left:8px;border-left:3px solid #065798;margin-bottom:10px}
 .ad-desc :deep(.el-descriptions__label){width:140px}

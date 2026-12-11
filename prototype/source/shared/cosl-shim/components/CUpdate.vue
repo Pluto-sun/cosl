@@ -18,8 +18,31 @@ const props = defineProps({
   detailApiFunc: { type: Function, default: null },
   beforeOnSave: { type: Function, default: null },
 })
-const emit = defineEmits(['cancel', 'success'])
+const emit = defineEmits(['cancel', 'success', 'loaded'])
 const loading = ref(false)
+
+async function getDetail(id) {
+  if (!props.detailApiFunc || id === undefined || id === null) return null
+  loading.value = true
+  try {
+    const row = await props.detailApiFunc(id)
+    if (row && props.formData) {
+      Object.assign(props.formData, row)
+    }
+    emit('loaded', row)
+    return row
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '加载详情失败')
+    return null
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetForm() {
+  props.formRef?.resetFields?.()
+}
+
 async function handleSave() {
   if (props.beforeOnSave && (await props.beforeOnSave()) === false) return
   if (props.formRef?.validate) {
@@ -36,4 +59,6 @@ async function handleSave() {
     loading.value = false
   }
 }
+
+defineExpose({ getDetail, resetForm })
 </script>
