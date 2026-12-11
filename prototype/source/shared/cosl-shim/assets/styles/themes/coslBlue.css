@@ -1,0 +1,35 @@
+/* Built-in lightweight coslBlue theme fallback tokens */
+html.coslBlue {
+  --cosl-button-text-color: #ffffff;
+  --el-color-white: #ffffff;
+  --el-color-black: #000000;
+  --el-color-primary: #065798;
+  --el-color-primary-light-2: #1866a3;
+  --el-color-primary-light-3: #5ca4e8;
+  --el-color-primary-light-5: #7dbcec;
+  --el-color-primary-light-7: #a3d0f2;
+  --el-color-primary-light-8: #b8d9f5;
+  --el-color-primary-light-9: #cce4f8;
+  --el-color-primary-dark-2: #04447a;
+  --el-color-success: #1d9b28;
+  --el-color-warning: #b56f00;
+  --el-color-danger: #e23e1d;
+  --el-color-info: #0083a8;
+  --el-text-color-primary: #303133;
+  --el-text-color-regular: #606266;
+  --el-text-color-secondary: #909399;
+  --el-border-color: #dcdfe6;
+  --el-border-color-light: #e4e7ed;
+  --el-border-color-lighter: #ebeef5;
+  --bg-color: #e8eaec;
+  --el-menu-bg-color: #065798;
+  --el-left-menu-active-color: #02f1f4;
+  --el-submenu-left-active-color: #065798;
+}
+html.coslBlue .cosl-admin-header { align-items: center; background-color: var(--el-color-primary); padding: 0 20px; }
+html.coslBlue .cosl-admin-header .title { height: 60px; font-size: 22px; color: #ecf6fa; font-weight: bold; line-height: 60px; text-align: center; letter-spacing: 3px; }
+html.coslBlue .admin .submenu-left { --el-menu-text-color: #6a6c71; --el-menu-active-color: #065798; background: var(--bg-color); }
+html.coslBlue .submenu-left .el-menu { background: var(--bg-color); }
+html.coslBlue .submenu-left .el-menu-item.is-active { color: #065798; font-weight: bold; background-color: transparent; }
+.admin-main-content { background: #ffffff; margin: 4px; border-radius: 5px; padding: 8px; }
+.admin-main-tabs { --el-tabs-header-height: 32px; }
