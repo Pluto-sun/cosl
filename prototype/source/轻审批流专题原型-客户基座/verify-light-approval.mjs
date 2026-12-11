@@ -142,8 +142,18 @@ try {
   // Switch to Step 3: DingTalk flow tree & Flowable preview
   await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
   await waitFor(`document.body.innerText.includes('大额领用（≥ 5000 元）') && document.body.innerText.includes('流程结束')`, 'PC flow tree designer')
+  // Verify P14 approver type options: ONLY 指定角色 & 指定人员, NO 部门主管
+  await run(`document.querySelector('.ft-card.is-app').click()`)
+  await waitFor(`document.body.innerText.includes('审批人类型') && document.body.innerText.includes('指定角色')`, 'P14 approver drawer open')
+  const approverOptions = await run(`[...document.querySelectorAll('.el-drawer .el-radio-button__inner')].map(el => el.textContent.trim())`)
+  assert.deepEqual(approverOptions, ['指定角色', '指定人员'], 'P14 approver options must ONLY contain 指定角色 and 指定人员 (no 部门主管)')
+  assert.equal(await run(`document.body.innerText.includes('部门主管')`), false, 'P14 flow tree designer must NOT contain 部门主管')
+  await run(`document.querySelector('.el-drawer__close-btn')?.click()`)
+  await delay(200)
   await run(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('预览 Flowable 编译结构')).click()`)
   await waitFor(`document.body.innerText.includes('ExclusiveGateway') && document.body.innerText.includes('light_lab_material_v2')`, 'Flowable compile preview')
+  assert.equal(await run(`document.body.innerText.includes('deptHeadResolver') || document.body.innerText.includes('部门主管')`), false, 'BPMN preview must NOT reference deptHeadResolver or 部门主管')
+  assert.equal(await run(`document.body.innerText.includes('candidateGroups=["DEPT_MGR"]')`), true, 'BPMN preview must compile role node to candidateGroups=["DEPT_MGR"]')
   await run(`btn('我知道了').click()`)
   await delay(200)
 
@@ -202,6 +212,7 @@ try {
   // State 4: Rejected
   await run(`(() => { const sel = document.querySelector('[aria-label="H5审批场景"]'); sel.value = 'AP-20261208-003'; sel.dispatchEvent(new Event('change', {bubbles: true})); })()`)
   await waitFor(`document.body.innerText.includes('本单已驳回终止')`, 'H5 rejected scenario')
+  assert.equal(await run(`document.body.innerText.includes('部门主管')`), false, 'P17 H5 must NOT contain 部门主管')
 
   assert.deepEqual(network, [], 'Must make zero external HTTP requests')
   assert.deepEqual(errors, [], 'Must have zero runtime/console errors')

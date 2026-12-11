@@ -1,14 +1,14 @@
 import {reactive} from 'vue'
 
 export const DEMO_USERS = [
-  {id: 'u_chen', userId: 202, name: '陈静', dept: '工程技术研究院', title: '部门主管 / 模板管理员', roles: ['DEPT_MGR', 'MATERIAL_AUDITOR', 'LIGHT_TPL_ADMIN'], permissions: ['VIEW', 'INSERT', 'UPDATE', 'PUBLISH', 'DISABLE', 'LAUNCH', 'APPROVE']},
+  {id: 'u_chen', userId: 202, name: '陈静', dept: '工程技术研究院', title: '部门审核岗 / 模板管理员', roles: ['DEPT_MGR', 'MATERIAL_AUDITOR', 'LIGHT_TPL_ADMIN'], permissions: ['VIEW', 'INSERT', 'UPDATE', 'PUBLISH', 'DISABLE', 'LAUNCH', 'APPROVE']},
   {id: 'u_li', userId: 201, name: '李建国', dept: '工程技术研究院', title: '项目经理', roles: ['STAFF', 'PROJECT_MGR'], permissions: ['VIEW', 'LAUNCH', 'APPROVE']},
   {id: 'u_zhao', userId: 203, name: '赵明', dept: '财务与物资管理部', title: '分管领导 / 模板管理员', roles: ['FINANCE_VP', 'MATERIAL_AUDITOR', 'LIGHT_TPL_ADMIN'], permissions: ['VIEW', 'INSERT', 'UPDATE', 'PUBLISH', 'DISABLE', 'LAUNCH', 'APPROVE']},
   {id: 'u_wang', userId: 204, name: '王芳', dept: '综合管理部', title: '综合办文员', roles: ['ADMIN_OFFICE'], permissions: ['VIEW', 'LAUNCH', 'APPROVE']},
 ]
 
 export const DEMO_ROLES = [
-  {code: 'DEPT_MGR', name: '部门主管'},
+  {code: 'DEPT_MGR', name: '部门审核岗'},
   {code: 'MATERIAL_AUDITOR', name: '物资审核岗'},
   {code: 'FINANCE_VP', name: '分管财务领导'},
   {code: 'ADMIN_OFFICE', name: '综合办归档员'},
@@ -53,7 +53,7 @@ export const TPL_STATE_META = {
   DISABLED: {code: 3, label: '已停用', tag: 'info'},
 }
 
-const STORAGE_KEY = 'cosl-owp-final-m5-v1'
+const STORAGE_KEY = 'cosl-owp-final-m5-v2'
 const clone = x => JSON.parse(JSON.stringify(x))
 
 // 对齐客户 RestErrorVo { code, message, errors }（C-01）
@@ -101,12 +101,9 @@ export function resolveNodeActors(node, applicant) {
     const list = (node.userIds || []).map(getUserById)
     return list.length ? list : [DEMO_USERS[3]]
   }
-  if (node.approverType === 'DEPT_HEAD') {
-    return [DEMO_USERS[0]] // 陈静（部门主管）
-  }
   if (node.approverType === 'ROLE') {
     const matched = DEMO_USERS.filter(u => u.roles.includes(node.roleCode))
-    return matched.length ? matched : [DEMO_USERS[2]]
+    return matched.length ? matched : [DEMO_USERS[0]]
   }
   const list = (node.userIds || []).map(getUserById)
   return list.length ? list : [DEMO_USERS[0]]
@@ -164,11 +161,9 @@ export function compileToBpmnPreview(tpl) {
     if (!node) return
     if (node.type === 'APPROVER') {
       idx += 1
-      const assignDesc = node.approverType === 'DEPT_HEAD'
-        ? 'assignee=${deptHeadResolver.resolve(starter)}'
-        : node.approverType === 'ROLE'
-          ? `candidateGroups=["${node.roleCode}"]`
-          : `assignee/candidates=[${(node.userIds || []).map(id => getUserById(id).name).join(', ')}]`
+      const assignDesc = node.approverType === 'ROLE'
+        ? `candidateGroups=["${node.roleCode}"]`
+        : `assignee/candidates=[${(node.userIds || []).map(id => getUserById(id).name).join(', ')}]`
       const multiDesc = node.multiMode === 'AND' ? '会签（全部通过 completionCondition=${nrOfCompletedInstances==nrOfInstances}）' : '或签（任一人通过）'
       elements.push({
         id: `userTask_${idx}`,
@@ -258,8 +253,8 @@ function buildSeedTemplates() {
               child: {
                 id: 'app_1001_1',
                 type: 'APPROVER',
-                title: '部门主管审批',
-                approverType: 'DEPT_HEAD',
+                title: '部门审核岗审批',
+                approverType: 'ROLE',
                 userIds: ['u_chen'],
                 roleCode: 'DEPT_MGR',
                 multiMode: 'OR',
@@ -283,8 +278,8 @@ function buildSeedTemplates() {
               child: {
                 id: 'app_1001_3',
                 type: 'APPROVER',
-                title: '部门主管审批',
-                approverType: 'DEPT_HEAD',
+                title: '部门审核岗审批',
+                approverType: 'ROLE',
                 userIds: ['u_chen'],
                 roleCode: 'DEPT_MGR',
                 multiMode: 'OR',
@@ -332,8 +327,8 @@ function buildSeedTemplates() {
         child: {
           id: 'app_1002_1',
           type: 'APPROVER',
-          title: '部门主管审批',
-          approverType: 'DEPT_HEAD',
+          title: '部门审核岗审批',
+          approverType: 'ROLE',
           userIds: ['u_chen'],
           roleCode: 'DEPT_MGR',
           multiMode: 'OR',
@@ -378,7 +373,7 @@ function buildSeedTemplates() {
         child: {
           id: 'app_1003_1',
           type: 'APPROVER',
-          title: '部门主管或分管领导审批（或签）',
+          title: '部门审核岗或分管领导审批（或签）',
           approverType: 'USER',
           userIds: ['u_chen', 'u_zhao'],
           roleCode: 'DEPT_MGR',
@@ -419,8 +414,8 @@ function buildSeedTemplates() {
         child: {
           id: 'app_1004_1',
           type: 'APPROVER',
-          title: '部门主管审批',
-          approverType: 'DEPT_HEAD',
+          title: '部门审核岗审批',
+          approverType: 'ROLE',
           userIds: ['u_chen'],
           roleCode: 'DEPT_MGR',
           multiMode: 'OR',
@@ -462,7 +457,7 @@ function buildSeedInstances(templates) {
       },
       steps: [
         {
-          nodeId: 'app_1001_1', type: 'APPROVER', title: '部门主管审批', multiMode: 'OR', status: 'PENDING',
+          nodeId: 'app_1001_1', type: 'APPROVER', title: '部门审核岗审批', multiMode: 'OR', status: 'PENDING',
           actors: [{userId: 'u_chen', userName: '陈静', decision: 'PENDING', comment: '', actedAt: ''}],
         },
         {
@@ -505,7 +500,7 @@ function buildSeedInstances(templates) {
       },
       steps: [
         {
-          nodeId: 'app_1001_1', type: 'APPROVER', title: '部门主管审批', multiMode: 'OR', status: 'APPROVED',
+          nodeId: 'app_1001_1', type: 'APPROVER', title: '部门审核岗审批', multiMode: 'OR', status: 'APPROVED',
           actors: [{userId: 'u_chen', userName: '陈静', decision: 'APPROVED', comment: '同意领用，请按中试规范做好台账登记。', actedAt: '2026-12-08 15:02'}],
         },
         {
@@ -547,7 +542,7 @@ function buildSeedInstances(templates) {
       },
       steps: [
         {
-          nodeId: 'app_1002_1', type: 'APPROVER', title: '部门主管审批', multiMode: 'OR', status: 'APPROVED',
+          nodeId: 'app_1002_1', type: 'APPROVER', title: '部门审核岗审批', multiMode: 'OR', status: 'APPROVED',
           actors: [{userId: 'u_chen', userName: '陈静', decision: 'APPROVED', comment: '确认已现场出差，同意报销。', actedAt: '2026-12-07 11:30'}],
         },
         {
@@ -582,7 +577,7 @@ function buildSeedInstances(templates) {
       },
       steps: [
         {
-          nodeId: 'app_1003_1', type: 'APPROVER', title: '部门主管或分管领导审批（或签）', multiMode: 'OR', status: 'APPROVED',
+          nodeId: 'app_1003_1', type: 'APPROVER', title: '部门审核岗或分管领导审批（或签）', multiMode: 'OR', status: 'APPROVED',
           actors: [
             {userId: 'u_chen', userName: '陈静', decision: 'APPROVED', comment: '内容核对无误，同意用印。', actedAt: '2026-12-06 10:15'},
             {userId: 'u_zhao', userName: '赵明', decision: 'SKIPPED', comment: '或签已由陈静通过', actedAt: ''},

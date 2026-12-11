@@ -109,7 +109,6 @@ const nodeSummary = computed(() => {
     return names ? `抄送：${names}` : '点击配置抄送人'
   }
   const mode = n.multiMode === 'AND' ? '会签' : '或签'
-  if (n.approverType === 'DEPT_HEAD') return `发起人直属部门主管（单签）`
   if (n.approverType === 'ROLE') {
     const role = DEMO_ROLES.find(r => r.code === n.roleCode)?.name || n.roleCode
     return `角色：${role}（${mode}）`

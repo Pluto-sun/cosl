@@ -175,8 +175,8 @@ function createNew() {
       child: {
         id: uid('app'),
         type: 'APPROVER',
-        title: '部门主管审批',
-        approverType: 'DEPT_HEAD',
+        title: '部门审核岗审批',
+        approverType: 'ROLE',
         userIds: ['u_chen'],
         roleCode: 'DEPT_MGR',
         multiMode: 'OR',

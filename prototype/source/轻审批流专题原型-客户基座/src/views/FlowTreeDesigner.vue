@@ -28,7 +28,6 @@
     <template v-if="selected.node.type==='APPROVER'">
      <el-form-item label="审批人类型">
       <el-radio-group v-model="selected.node.approverType">
-       <el-radio-button value="DEPT_HEAD">部门主管</el-radio-button>
        <el-radio-button value="ROLE">指定角色</el-radio-button>
        <el-radio-button value="USER">指定人员</el-radio-button>
       </el-radio-group>
@@ -43,7 +42,7 @@
        <el-option v-for="u in DEMO_USERS" :key="u.id" :label="u.name + ' · ' + u.title" :value="u.id"/>
       </el-select>
      </el-form-item>
-     <el-form-item v-if="selected.node.approverType!=='DEPT_HEAD'" label="多人审批方式">
+     <el-form-item label="多人审批方式">
       <el-radio-group v-model="selected.node.multiMode">
        <el-radio value="OR">或签（任一人同意即通过）</el-radio>
        <el-radio value="AND">会签（须全部审批人同意）</el-radio>

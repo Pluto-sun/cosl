@@ -1,7 +1,7 @@
 # COSL 业务协同管理 · OWP 前后端联调与页面生成映射清单
 
 > **文档编号**：07（配套 `01-前端开发设计评审.md`、`02-后端开发设计评审.md`、`03-数据库建表与回滚脚本.sql`、`06-目标环境核查表.md`、`openapi-3.0.json`）  
-> **编制日期**：2026-12-11  
+> **编制日期**：2026-12-11（V1.2-Baseline 技术评审问题定案同步版）  
 > **核查依据（只读客户参考源码）**：`cosl-oc-ui-sys-develop`（`@lbtg/sys`）、`cosl-oc-h5-sys-develop`（`@lbtg-h5/sys`）、`cosl-oc-h5-owp-develop`（`@lbtg-h5/owp`）及 `cosl-oc-sys`
 
 ---
@@ -10,7 +10,7 @@
 
 > **工程基线约束**：
 > - PC 端标准列表与弹窗遵循 `cosl-oc-ui-sys-develop/src/views/cosl-oc-sys/quartzJob/SysQuartzJobPage.vue` 标杆与 `/genCode`（`GenVue.vue` + `page.ftl`）骨架；**所有 OWP 列表页显式传 `:enable-ai-search="false"`**，禁用非业务 AI 搜索与 AI 导出按钮。
-> - PC OWP 业务模块源码包尚未随交接提供，下文组件路径按 `@lbtg/sys` 既有 `src/views/cosl-oc-owp/<domain>/` 约定规划，最终以客户 PC OWP 工程目录为准；H5 端对应 `cosl-oc-h5-owp-develop/src/views/owp/`。
+> - PC OWP 业务模块源码包获取已明确延后至开发与联调阶段（不阻塞当前技术评审交付）；下文组件路径按 `@lbtg/sys` 既有 `src/views/cosl-oc-owp/<domain>/` 约定规划，最终以开发阶段获取的客户 PC OWP 工程目录为准；H5 端对应 `cosl-oc-h5-owp-develop/src/views/owp/`。
 > - 所有页面在 `sys_menu` 注册时必须配置 `meta.resourceId`、`meta.menuId` 与按钮级权限点，由 `axios.js` 自动写入请求头并由 `CPage` 的 `hasPermission()` 控制按钮渲染。
 
 | 编号 | 页面名称 | 模块 | 载体 | 目标工程与组件路径 | 生成/开发方式（`/genCode` vs 手写） | 复用客户基座组件 | `resourceCode` & `hasPermission` 按钮权限点 | 路由元数据 / 深链约定 |
@@ -27,10 +27,10 @@
 | **P11** | 签署记录与补归档运维 | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignatureTaskPage.vue` + `SignatureTaskDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 手写 `UNKNOWN` 查单、3 次自动重试失败门槛补归档 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText`、`cAxiosDownload` | `signatureTaskApi`：`VIEW` / `QUERY_RESULT` / `RETRY_ARCHIVE`（独立运维权限） / `DOWNLOAD` | `meta: { resourceId, menuId, title: '签署记录' }` |
 | **P12** | 测试立项宿主（QA-01） | QA | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/qa/QaProjectDemoPage.vue` | **手写测试沙箱页**（仅 `dev/test/qa` Profile 挂载，不入生产菜单） | `CPage` + `ReviewLaunchDialog` | 仅测试菜单开放 | 生产构建/菜单配置剔除 |
 | **P13** | 实名认证记录（脱敏只读） | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignAuthRecordPage.vue` + `SignAuthRecordDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 禁用新增/编辑/删除 + 扩展【刷新认证状态】 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText` | `signatureAuthRecordApi`：`VIEW` / `SYNC_STATUS`（严禁代发权限） | `meta: { resourceId, menuId, title: '认证记录' }`；分页容器 `PageSignAuthRecord` |
-| **P14** | 轻审批模板管理与 3 步设计器 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/TemplateManagePage.vue` + `TemplateDesigner.vue` + `FormDesigner.vue` + `FlowTreeDesigner.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架**；3 步全屏设计器（10 控件拖拽表单 + 仿钉钉纵向流程树 + BPMN 编译预览）**手写自研** | `CPage`、`CDictText`、`vuedraggable`（宿主已预装 `4.1.0`）+ `sys_user` / `sys_org` 选择器 | `lightApprovalTemplateApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '审批模板管理' }` |
+| **P14** | 轻审批模板管理与 3 步设计器 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/TemplateManagePage.vue` + `TemplateDesigner.vue` + `FormDesigner.vue` + `FlowTreeDesigner.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架**；3 步全屏设计器（10 控件拖拽表单 + 仿钉钉纵向流程树，审批人仅支持「指定角色写 `roleCode`」与「指定人员」+ BPMN 编译预览）**手写自研** | `CPage`、`CDictText`、`vuedraggable@^4.1.0`（宿主已预装锁定，直接复用）+ `sys_user` / `sys_org` 选择器 | `lightApprovalTemplateApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '审批模板管理' }` |
 | **P15** | 发起轻审批 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/LaunchApprovalPage.vue` + `DynamicFormDialog.vue` | **手写动态表单渲染器**（按可见范围分组展示模板 + 10 控件动态表单 + 实时匹配审批路径预览） | `CFileUploader`（附件控件）、`sys_user` / `sys_org` 选择器、`el-dialog` | `lightApprovalInstanceApi`：`LAUNCH`（叠加模板 `visibilityScope` 服务端过滤） | `meta: { resourceId, menuId, title: '发起审批' }` |
 | **P16** | 轻审批中心与审批抽屉 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/ApprovalCenterPage.vue` + `ApprovalDetailDrawer.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架** + 手写四视图 Tab（`TODO/DONE/CC/INITIATED`）、冻结表单抽屉、进度轴与复制重提 | `CPage`、`CDictText`、`el-drawer`、`el-descriptions` | `lightApprovalInstanceApi`：`VIEW` + 后端详情 `permissions { canApprove, canReject, canWithdraw, canCopyReinitiate }` | `meta: { resourceId, menuId, title: '审批中心' }` |
-| **P17** | 海能 Work 轻审批处理页 H5 | M5 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/lightApproval/WorkApprovalDetailPage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式一：白底导航 + 冻结表单只读 + 进度轴 + 底部 Sheet 同意/驳回） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` + `Vant 4` `van-popup` | 共享 `GET /lightApproval/instance/{instanceId}` 的 `permissions` 按钮位 | 深链：`/owp/lightApproval/detail?source=hnwork&id={instanceId}` |
+| **P17** | 海能 Work 轻审批处理页 H5 | M5 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/lightApproval/WorkApprovalDetailPage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式一：白底导航 + 冻结表单只读 + 进度轴 + 底部 Sheet 同意/驳回） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` + `Vant 4` `van-popup` | 共享 `GET /lightApproval/instance/{instanceId}` 的 `permissions` 按钮位 | **已定案**：海能模板 `1021` 深链直达 `/owp/lightApproval/detail?source=hnwork&id={instanceId}`，页内完成审批 |
 
 ---
 
@@ -167,7 +167,7 @@ export async function fetchProtectedPdfBlob(url, { getToken, resourceId, menuId 
 | 维度 | 客户基座实测规范（`cosl-oc-ui-sys-develop` / `cosl-oc-sys`） | OWP 前端封装要求 |
 |---|---|---|
 | **认证与数据范围头** | `Authorization: Bearer <token>`、`resourceId`、`menuId`（由 `axios.js` 从 `router.currentRoute.value.meta` 自动注入） | 所有 OWP 路由在 `sys_menu` 必须补齐 `resourceId`/`menuId`；H5 深链页需确认静默登录后再发起业务请求 |
-| **HTTP 方法覆盖（C-03）** | `axios.js` 将所有非 `GET/POST` 请求（`PUT`、`DELETE`）自动转为 `POST` 并附带 `X-HTTP-Method-Override: PUT\|DELETE`，由后端 `HttpMethodOverrideFilter` 还原 | OWP `owpApi.js` 直接按 OpenAPI 语义调用 `cAxios(url, 'PUT', data)` 即可，无需手工改写；网关前缀 `/api` 由基座 `baseURL` 统一注入，API 文件不硬编码 `/api` |
+| **HTTP 方法覆盖与网关前缀（C-03）** | `axios.js` 将所有非 `GET/POST` 请求（`PUT`、`DELETE`）自动转为 `POST` 并附带 `X-HTTP-Method-Override: PUT\|DELETE`，由后端 `HttpMethodOverrideFilter` 还原；**已定案：生产网关统一挂载 `/api` 前缀** | OWP `owpApi.js` 直接按 OpenAPI 语义调用 `cAxios(url, 'PUT', data)` 即可，无需手工改写；后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` 通过 `baseURL: '/api'` 统一注入 |
 | **成功响应与 `PageC`（C-02）** | 成功直接返回 VO / 数组 / `PageC`，**不套外层 `{ code, data }` 包装**；分页体统一为 `{ pageNum, total, results }` | 所有列表消费 `res.pageNum / res.total / res.results`；P13 认证记录分页模型命名严格对齐 `PageSignAuthRecord`（行对象 `SignAuthRecordPageVo`） |
 | **失败响应 `RestErrorVo`（C-01）** | `RestExceptionHandler` 输出 `{ code, message, errors }`（清理历史 `status` 字段）；**注意**：部分 HTTP `400` 参数校验异常在客户基座中仍可能写入 body `code: 500` | OWP 前端禁止把 `res.data.code === 400` 作为唯一判断依据，须以 `error.response.status` 区分 HTTP 状态，并优先展示 `errors.join('\n') || message` |
 | **附件上传（`CFileUploader`）** | `POST /fileServer/upload`（multipart：`file`、`fileType=3`、`fileName`）返回 `{ id, url }` | P09 成品纪要、P15 轻审批附件控件统一复用 `CFileUploader` / `cAxiosForm`，仅将返回的 `attachmentId` 提交业务接口由服务端校验 `is_deleted=0` 与归属 |
@@ -230,11 +230,11 @@ const owpChildRoutes = [
 | `cosl-oc-ui-sys-develop/package-lock.json` | L75、L7535、L8471 | **已锁定** `vuedraggable@4.1.0` + `sortablejs@1.14.0`（私服地址 `http://192.168.43.12:8107/repository/npm-group/vuedraggable/-/vuedraggable-4.1.0.tgz`） | 确认与 Vue `3.5.13` 兼容；实施时建议在 `FormDesigner.vue` 保留「点击添加 + 原生 Drag-and-Drop / `vuedraggable` + 上移/下移按钮」双通道，兼顾键盘无障碍与平板触控 |
 | `cosl-oc-h5-sys-develop/package.json` | L104 | `devDependencies` 含 `"vuedraggable": "4.1.0"` | H5 端仅承担审批处理（P17），不提供表单设计器，无需在 H5 运行时打入拖拽库 |
 
-> **离线原型实现说明**：本仓库 `prototype/source/` 下的离线评审原型 `FormDesigner.vue` 采用**纯原生 HTML5 Drag-and-Drop + 点击添加 + 上移/下移/复制/删除按钮**实现，在无第三方拖拽库依赖的离线环境与内网浏览器中均可零报错稳定运行。
+> **离线原型与开发阶段延后说明**：本仓库 `prototype/source/` 下的离线评审原型 `FormDesigner.vue` 采用**纯原生 HTML5 Drag-and-Drop + 点击添加 + 上移/下移/复制/删除按钮**实现，在无第三方拖拽库依赖的离线环境与内网浏览器中均可零报错稳定运行。正式工程直接复用宿主已预装的 `vuedraggable@^4.1.0`；外部三方/中台联调参数及私服包/PC OWP 源码仓库获取延后至开发与联调阶段，不阻塞当前技术评审交付。
 
 ### 5.2 M5 轻审批流（P14–P17）前端消费接口契约（已与终版 `openapi-3.0.json` 交叉对齐）
 
-以下 16 个接口已与架构定稿 `openapi-3.0.json` 逐一核验无差异（路径无硬编码 `/api` 前缀；非 `GET/POST` 经 `X-HTTP-Method-Override` 透传）：
+以下 16 个接口已与架构定稿 `openapi-3.0.json` 逐一核验无差异（**已定案**：生产网关统一挂载 `/api` 前缀，后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；非 `GET/POST` 经 `X-HTTP-Method-Override` 透传；流程树审批节点仅支持 `ROLE` 指定角色写 `roleCode` 与 `USER` 指定人员）：
 
 | 归属页面 | 方法与路径 | 用途 | 关键入参 / Query | 关键出参模型与字段 |
 |---|---|---|---|---|
