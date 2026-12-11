@@ -1,5 +1,5 @@
 <template>
- <div class="p10-view">
+ <div :class="['p10-view', { 'is-embedded': embedded }]">
   <!-- 对齐 cosl-oc-h5-sys-develop user/index.vue 弧形海油蓝渐变顶区 -->
   <div class="p10-header-bg"></div>
 
@@ -100,12 +100,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { meetingCheckInApi } from '../api/owpApi'
 import { mkRequestId } from '../meeting-mock'
 
-const props = defineProps({ meetingId: { type: [Number, String], default: 803 }, userId: { type: [Number, String], default: null } })
-const emit = defineEmits(['close', 'openInvitation'])
+const props = defineProps({
+  meetingId: { type: [Number, String], default: 803 },
+  userId: { type: [Number, String], default: null },
+  embedded: { type: Boolean, default: false },
+})
+const emit = defineEmits(['close', 'openInvitation', 'signed'])
 
 const query = new URLSearchParams(window.location.search)
 const forcedState = query.get('state') || ''
@@ -138,21 +142,28 @@ const uiPhase = computed(() => {
 })
 
 async function loadDetail() {
-  if (forcedState && statePresets[forcedState]) {
+  if (!props.embedded && forcedState && statePresets[forcedState]) {
     detail.value = JSON.parse(JSON.stringify(statePresets[forcedState]))
     return
   }
-  const targetMeetingId = Number(query.get('id') || props.meetingId || 803)
-  const targetUserId = Number(query.get('uid') || props.userId || 204)
+  const targetMeetingId = Number(props.embedded ? props.meetingId : (query.get('id') || props.meetingId || 803))
+  const targetUserId = Number(props.embedded ? (props.userId || 204) : (query.get('uid') || props.userId || 204))
   detail.value = await meetingCheckInApi.detail(targetMeetingId, { userId: targetUserId })
 }
+
+watch(() => [props.meetingId, props.userId], () => {
+  if (props.embedded) {
+    toastMsg.value = ''
+    loadDetail()
+  }
+})
 
 async function submitCheckIn() {
   if (submitting.value || !detail.value) return
   submitting.value = true
   toastMsg.value = ''
   try {
-    if (forcedState === 'ready') {
+    if (forcedState === 'ready' && !props.embedded) {
       detail.value.signed = true
       detail.value.signedAt = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
       detail.value.attendanceId = 300800000000018
@@ -163,6 +174,7 @@ async function submitCheckIn() {
       detail.value.signedAt = res.signedAt
       detail.value.attendanceId = res.attendanceId
       detail.value.nextStepHint = res.nextStepHint
+      emit('signed', res)
     }
     toastMsg.value = '签到成功'
   } catch (e) {
@@ -224,4 +236,8 @@ onMounted(loadDetail)
 .p10-btn.is-success { background: #f0faf2; color: #1D9B28; border: 1px solid #b7ebbf; cursor: default; }
 .p10-btn.is-secondary { background: #f0f7fd; color: #065798; border: 1px solid #a3d0f2; }
 .p10-btn.is-disabled { background: #ebedf0; color: #909399; cursor: not-allowed; }
+.p10-view.is-embedded { min-height: 540px; max-height: 68vh; overflow-y: auto; border: 1px solid #dcdfe6; border-radius: 12px; }
+.p10-view.is-embedded .p10-shell { min-height: 540px; }
+.p10-view.is-embedded .p10-body { padding-bottom: 24px; }
+.p10-view.is-embedded .p10-sticky-bar { position: sticky; left: auto; right: auto; bottom: 0; }
 </style>

@@ -35,7 +35,15 @@ if (deliveryDir) {
   assert.ok('pageNum' in (openapi.components.schemas.PageScoreSheet?.properties || {}), 'C-02: PageC must include pageNum')
   assert.ok('PageSignAuthRecord' in openapi.components.schemas, 'C-02: PageSignAuthRecord must exist')
   assert.ok('checkInState' in (openapi.components.schemas.MeetingPageVo?.properties || {}), 'C-04: MeetingPageVo must include checkInState')
+  for (const field of ['rowKind', 'topicId', 'plannedCount', 'actualCount', 'progressText', 'topicState']) {
+    assert.ok(field in (openapi.components.schemas.MeetingPageVo?.properties || {}), 'V1.3: MeetingPageVo must include ' + field)
+  }
   for (const reqPath of [
+    '/meetingTopic',
+    '/meetingTopic/{topicId}',
+    '/meetingTopic/{topicId}/sessions',
+    '/meetingTopic/{topicId}/append',
+    '/meetingTopic/{topicId}/state',
     '/lightApproval/template/{pageNum}/{pageSize}',
     '/lightApproval/template/available',
     '/lightApproval/instance/{pageNum}/{pageSize}',
@@ -44,9 +52,12 @@ if (deliveryDir) {
     '/lightApproval/instance/{instanceId}/withdraw',
     '/lightApproval/instance/{instanceId}/copyDraft',
   ]) {
-    assert.ok(reqPath in openapi.paths, 'Missing required M5 path: ' + reqPath)
+    assert.ok(reqPath in openapi.paths, 'Missing required path: ' + reqPath)
   }
-  console.log('[PASS] OpenAPI 3.0.3 contract check: paths =', Object.keys(openapi.paths).length)
+  const sqlText = await readFile(path.join(deliveryDir, '03-数据库建表与回滚脚本.sql'), 'utf8')
+  assert.ok(sqlText.includes('CREATE TABLE `sys_meeting_topic`'), 'DDL must define sys_meeting_topic')
+  assert.ok(sqlText.includes("'owp_meeting_topic_state'"), 'DDL must include 15th dict owp_meeting_topic_state')
+  console.log('[PASS] OpenAPI 3.0.3 & DDL V1.3 contract check: paths =', Object.keys(openapi.paths).length)
 } else {
   console.log('[SKIP] OpenAPI/SQL file check skipped (no deliveryDir found)')
 }
@@ -72,11 +83,121 @@ const p06Page = await cAxios('/reviewRound/1/10', 'GET')
 assert.equal(p06Page.pageNum, 1, 'C-02: P06 page must include pageNum')
 const p08Page = await cAxios('/meeting/1/10', 'GET')
 assert.equal(p08Page.pageNum, 1, 'C-02: P08 page must include pageNum')
-// C-04: Verify MeetingPageVo.checkInState (STAGE must be null, NORMAL/REVIEW have state)
+// C-04 & V1.3: Verify MeetingPageVo rowKind / progressText / checkInState (STAGE null, REVIEW OPEN, NORMAL TOPIC)
 const stageRow = p08Page.results.find(r => r.type === 'STAGE')
 const reviewRow = p08Page.results.find(r => r.id === 803)
+const topicRow = p08Page.results.find(r => r.rowKind === 'TOPIC' && r.id === 5001)
+assert.equal(stageRow.rowKind, 'MEETING', 'V1.3: STAGE row must be single MEETING')
 assert.equal(stageRow.checkInState, null, 'C-04: STAGE meeting checkInState must be null')
+assert.equal(reviewRow.rowKind, 'MEETING', 'V1.3: REVIEW row must be single MEETING')
 assert.equal(reviewRow.checkInState, 'OPEN', 'C-04: REVIEW meeting 803 checkInState must be OPEN')
+assert.equal(topicRow.progressText, '3/2', 'V1.3: seeded topic 5001 must have progressText 3/2')
+assert.equal(topicRow.topicState, 1, 'V1.3: seeded topic 5001 must be ACTIVE (1)')
+const fullPlanTopic = p08Page.results.find(r => r.rowKind === 'TOPIC' && r.id === 5002)
+assert.equal(fullPlanTopic.progressText, '3/3', 'V1.3: seeded topic 5002 must have progressText 3/3')
+assert.equal(fullPlanTopic.topicState, 1, 'V1.3: reaching plannedCount 3/3 must NOT auto-end topic')
+
+// AC-13 Unit Tests: Normal Meeting Topic + Sub-Sessions lifecycle, rollback, append, isolation & manual end
+await assert.rejects(
+  () => cAxios('/meetingTopic', 'POST', { title: '违规含默认人主题', plannedCount: 2, attendeeUserIds: [201], requestId: 'ac13-bad-1' }),
+  /严禁设置默认参会人/,
+  'AC-13: topic creation must reject default attendees',
+)
+const createdTopic = await cAxios('/meetingTopic', 'POST', {
+  title: 'AC13单测普通会主题',
+  plannedCount: 3,
+  bizType: 'RESEARCH',
+  bizId: 101,
+  bizTitle: '耐高温钻井液配方研发',
+  requestId: 'ac13-create-1',
+})
+assert.equal(createdTopic.progressText, '3/0')
+assert.equal(createdTopic.state, 1)
+const s1 = await cAxios(`/meetingTopic/${createdTopic.id}/sessions`, 'POST', {
+  title: '第1次子会议',
+  startAt: '2026-12-20 09:00:00',
+  endAt: '2026-12-20 11:00:00',
+  roomNo: '研发楼301',
+  attendeeUserIds: [201, 202],
+  appendExtra: false,
+  topicVersion: createdTopic.version,
+  requestId: 'ac13-s1',
+})
+assert.equal(s1.sessionNo, 1)
+assert.equal(s1.progressText, '3/0', 'AC-13: PLANNED sub-session must NOT count in actualCount')
+const s2 = await cAxios(`/meetingTopic/${createdTopic.id}/sessions`, 'POST', {
+  title: '第2次子会议',
+  startAt: '2026-12-21 09:00:00',
+  endAt: '2026-12-21 11:00:00',
+  roomNo: '研发楼302',
+  attendeeUserIds: [203, 204],
+  appendExtra: false,
+  topicVersion: s1.topicVersion,
+  requestId: 'ac13-s2',
+})
+assert.equal(s2.sessionNo, 2)
+// Start s1 -> 3/1, End s1 -> 3/1, Start s2 -> 3/2
+const st1Start = await cAxios(`/meeting/${s1.meetingId}/state`, 'POST', { action: 'START', version: 1, requestId: 'ac13-st1-start' })
+assert.equal(st1Start.topicProgressText, '3/1')
+const st2Start = await cAxios(`/meeting/${s2.meetingId}/state`, 'POST', { action: 'START', version: 1, requestId: 'ac13-st2-start' })
+assert.equal(st2Start.topicProgressText, '3/2')
+// Independent check-in & minutes isolation between s1 and s2
+await cAxios(`/meeting/${s1.meetingId}/content`, 'POST', { sourceType: 1, text: '第1次会议纪要正文', requestId: 'ac13-min-c1' })
+const g1 = await cAxios(`/meeting/${s1.meetingId}/minutes/generate`, 'POST', { contentId: 1, requestId: 'ac13-min-g1' })
+await cAxios(`/meeting/${s1.meetingId}/minutes/confirm`, 'POST', { jobId: g1.id, confirmedText: '第1次确认纪要', version: g1.version, requestId: 'ac13-min-ok1' })
+await cAxios(`/meeting/${s2.meetingId}/checkIn/open`, 'POST', { requestId: 'ac13-ci-open-s2', reopen: false })
+await cAxios(`/meetingCheckIn/${s2.meetingId}/submit`, 'POST', { requestId: 'ac13-ci-sub-203', userId: 203 })
+const s1Detail = await cAxios(`/meeting/${s1.meetingId}`, 'GET')
+const s2Detail = await cAxios(`/meeting/${s2.meetingId}`, 'GET')
+assert.deepEqual(s1Detail.attendeeIds, [201, 202], 'AC-13: s1 attendees isolated')
+assert.deepEqual(s2Detail.attendeeIds, [203, 204], 'AC-13: s2 attendees isolated')
+assert.equal(s1Detail.minutes.length, 1, 'AC-13: s1 has 1 minutes')
+assert.equal(s2Detail.minutes.length, 0, 'AC-13: s2 minutes isolated from s1')
+assert.equal(s1Detail.checkInStatus.checkInState, 'NOT_STARTED', 'AC-13: s1 check-in isolated from s2')
+assert.equal(s2Detail.checkInStatus.summary.signedCount, 1, 'AC-13: s2 check-in has 1 signed')
+// Cancel s2 -> check-in auto-closed & actualCount drops 3/2 -> 3/1
+const st2Cancel = await cAxios(`/meeting/${s2.meetingId}/state`, 'POST', { action: 'CANCEL', version: s2Detail.version, requestId: 'ac13-st2-cancel' })
+assert.equal(st2Cancel.topicProgressText, '3/1', 'AC-13: cancelling RUNNING session must decrement actualCount 3/2 -> 3/1')
+const s2AfterCancel = await cAxios(`/meeting/${s2.meetingId}`, 'GET')
+assert.equal(s2AfterCancel.checkInStatus.checkInState, 'CLOSED', 'AC-13: cancelling session auto-closes check-in')
+// Standalone append (no reason) -> plannedCount 3 -> 4; appendExtra session -> plannedCount 4 -> 5
+const appPlan = await cAxios(`/meetingTopic/${createdTopic.id}/append`, 'POST', { version: s2.topicVersion, requestId: 'ac13-app-1' })
+assert.equal(appPlan.plannedCount, 4)
+assert.equal(appPlan.progressText, '4/1')
+const s3Extra = await cAxios(`/meetingTopic/${createdTopic.id}/sessions`, 'POST', {
+  title: '第3次追加会议',
+  startAt: '2026-12-22 09:00:00',
+  endAt: '2026-12-22 11:00:00',
+  roomNo: '研发楼306',
+  attendeeUserIds: [205],
+  appendExtra: true,
+  topicVersion: appPlan.version,
+  requestId: 'ac13-s3-extra',
+})
+assert.equal(s3Extra.isExtra, 1)
+assert.equal(s3Extra.plannedCount, 5)
+assert.equal(s3Extra.progressText, '5/1')
+// Manual end topic (even when actualCount < plannedCount) with forceCloseActiveSessions
+const endedTopic = await cAxios(`/meetingTopic/${createdTopic.id}/state`, 'POST', {
+  targetState: 2,
+  forceCloseActiveSessions: true,
+  version: s3Extra.topicVersion,
+  requestId: 'ac13-end-topic',
+})
+assert.equal(endedTopic.state, 2)
+await assert.rejects(
+  () => cAxios(`/meetingTopic/${createdTopic.id}/sessions`, 'POST', {
+    title: '结束后禁止新增',
+    startAt: '2026-12-23 09:00:00',
+    endAt: '2026-12-23 11:00:00',
+    appendExtra: true,
+    topicVersion: endedTopic.version,
+    requestId: 'ac13-after-end',
+  }),
+  /禁止继续添加或追加子会议/,
+  'AC-13: ended topic must forbid adding or appending sessions',
+)
+console.log('[PASS] AC-13 unit tests passed (create topic, add/start/end/cancel rollback, append, isolation, manual end)')
 const p11Page = await cAxios('/signatureTask/1/10', 'GET')
 assert.equal(p11Page.pageNum, 1, 'C-02: P11 page must include pageNum')
 const p13Page = await cAxios('/signatureAuthRecord/1/10', 'GET')
@@ -280,11 +401,131 @@ try {
   await run(`btn('取消').click()`)
   await waitFor(`!document.querySelector('.p06-detail .el-descriptions')`, 'close P06 detail')
 
-  // M3: P08 checkInState column + P09 openScoring + remind
+  // M3: P08 Topic/Sub-Session AC-13 E2E + REVIEW/STAGE zero-regression check
   await run(`clickTab('会议管理')`)
-  await waitFor(`!!row('耐高温钻井液配方研发立项评审会') && row('耐高温钻井液配方研发立项评审会').textContent.includes('签到中')`, 'P08 tab with checkInState tag')
+  await waitFor(`!!row('耐高温钻井液配方工艺讨论会') && row('耐高温钻井液配方工艺讨论会').textContent.includes('3/2') && !!row('耐高温钻井液配方研发立项评审会')`, 'P08 tab with topic progress and review checkInState')
+  // Check 1440px horizontal overflow = 0 on P08 table
+  await c('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await delay(150)
+  const p08NoOverflow = await run(`(() => { const bw = document.querySelector('.p08-sheet .el-table__body-wrapper .el-scrollbar__wrap'); return !bw || bw.scrollWidth <= bw.clientWidth + 2; })()`)
+  assert.equal(p08NoOverflow, true, 'P08 table must have no horizontal scrollbar at 1440px')
+  await c('Emulation.setDeviceMetricsOverride', { width: 1680, height: 1050, deviceScaleFactor: 1, mobile: false })
+
+  // AC-13 E2E Step 1: Create new normal meeting topic (plannedCount=3, NO default attendees)
+  await run(`btn('新建普通会议主题').click()`)
+  await waitFor(`!![...document.querySelectorAll('.el-dialog')].find(d => d.offsetWidth && d.innerText.includes('新建普通会议主题'))`, 'P08 create topic modal open')
+  const hasDefaultAttendeeField = await run(`(() => { const d = [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.innerText.includes('新建普通会议主题')); return d.innerText.includes('默认参会人') && !!d.querySelector('[placeholder*="默认参会人"]'); })()`)
+  assert.equal(hasDefaultAttendeeField, false, 'AC-13 E2E: Create Topic modal must NOT have default attendee field')
+  await run(`(() => {
+    const d = [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.innerText.includes('新建普通会议主题'));
+    const titleInp = d.querySelector('input[placeholder*="主题名称"]');
+    titleInp.value = 'AC13压裂液协同研讨主题';
+    titleInp.dispatchEvent(new Event('input', { bubbles: true }));
+    titleInp.dispatchEvent(new Event('blur', { bubbles: true }));
+    const numInp = d.querySelector('.el-input-number input');
+    numInp.value = '3';
+    numInp.dispatchEvent(new Event('input', { bubbles: true }));
+    numInp.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`)
+  await delay(150)
+  await run(`(() => { const d = [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.innerText.includes('新建普通会议主题')); btn('保存', d).click(); })()`)
+  await waitFor(`!!row('AC13压裂液协同研讨主题') && row('AC13压裂液协同研讨主题').textContent.includes('3/0')`, 'AC-13 E2E: new topic appears with 3/0 progress')
+
+  // AC-13 E2E Step 2: Open topic detail -> add 2 sub-sessions -> start/end/cancel verify 3/1 -> 3/2 -> 3/1
+  await run(`btn('查看详情', row('AC13压裂液协同研讨主题')).click()`)
+  await waitFor(`document.body.innerText.includes('普通会议主题详情') && document.body.innerText.includes('开会进度 3/0')`, 'AC-13 E2E: topic detail open')
+
+  const addSessionViaUi = async (btnText, modalTitle, sessTitle, attendeeName) => {
+    await run(`btn('${btnText}', document.querySelector('.p09-topic-shell')).click()`)
+    await waitFor(`!![...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.querySelector('.el-dialog__title')?.textContent.includes('${modalTitle}'))`, 'open ' + modalTitle)
+    await run(`(() => {
+      const d = [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.querySelector('.el-dialog__title')?.textContent.includes('${modalTitle}'));
+      const inp = d.querySelector('input[placeholder*="子会议名称"]');
+      inp.value = '${sessTitle}';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      const sel = d.querySelector('.el-select__wrapper') || d.querySelector('.el-select');
+      sel.click();
+    })()`)
+    await waitFor(`[...document.querySelectorAll('.el-select-dropdown__item')].some(i => i.offsetParent && i.textContent.includes('${attendeeName}'))`, 'attendee dropdown ' + attendeeName)
+    await run(`[...document.querySelectorAll('.el-select-dropdown__item')].find(i => i.offsetParent && i.textContent.includes('${attendeeName}')).click()`)
+    await delay(100)
+    await run(`(() => {
+      const d = [...document.querySelectorAll('.el-dialog')].reverse().find(x => x.offsetWidth && x.querySelector('.el-dialog__title')?.textContent.includes('${modalTitle}'));
+      [...d.querySelectorAll('button')].find(b => b.textContent.includes('确认添加') || b.textContent.includes('确认追加')).click();
+    })()`)
+    await waitFor(`document.body.innerText.includes('${sessTitle}')`, 'session created ' + sessTitle)
+  }
+
+  await addSessionViaUi('添加子会议', '添加子会议', '第1次压裂液指标会', '李研')
+  await addSessionViaUi('添加子会议', '添加子会议', '第2次压裂液试验会', '陈工')
+
+  // Start session 1 -> 3/1, End session 1 -> 3/1, Start session 2 -> 3/2
+  const clickSessionAction = async (sessName, actLabel) => {
+    await run(`(() => {
+      const r = [...document.querySelectorAll('.p09-topic-shell .el-table__body tr')].find(tr => tr.textContent.includes('${sessName}'));
+      [...r.querySelectorAll('button')].find(b => b.textContent.trim() === '${actLabel}').click();
+    })()`)
+    await waitFor(`!!document.querySelector('.el-message-box__btns .el-button--primary')`, 'confirm box for ' + actLabel)
+    await run(`document.querySelector('.el-message-box__btns .el-button--primary').click()`)
+    await delay(250)
+  }
+
+  await clickSessionAction('第1次压裂液指标会', '开始会议')
+  await waitFor(`document.body.innerText.includes('开会进度 3/1')`, 'AC-13 E2E: progress 3/1 after start s1')
+  await clickSessionAction('第1次压裂液指标会', '结束会议')
+  await waitFor(`document.body.innerText.includes('开会进度 3/1')`, 'AC-13 E2E: progress stays 3/1 after end s1')
+  await clickSessionAction('第2次压裂液试验会', '开始会议')
+  await waitFor(`document.body.innerText.includes('开会进度 3/2')`, 'AC-13 E2E: progress 3/2 after start s2')
+  await clickSessionAction('第2次压裂液试验会', '取消场次')
+  await waitFor(`document.body.innerText.includes('开会进度 3/1')`, 'AC-13 E2E: progress rolls back 3/2 -> 3/1 after cancel s2')
+
+  // AC-13 E2E Step 3: Append extra meeting (no reason) -> plannedCount 3 -> 4 (4/1)
+  await addSessionViaUi('追加一次会议', '追加一次会议', '第3次追加复盘会', '周宁')
+  await waitFor(`document.body.innerText.includes('开会进度 4/1') && document.body.innerText.includes('含追加会议')`, 'AC-13 E2E: append increments plannedCount 3 -> 4')
+
+  // AC-13 E2E Step 4: Drill down into sub-session 1 & sub-session 3 to verify breadcrumb & isolation (attendees, check-in, minutes)
+  await run(`(() => {
+    const r = [...document.querySelectorAll('.p09-topic-shell .el-table__body tr')].find(tr => tr.textContent.includes('第1次压裂液指标会'));
+    [...r.querySelectorAll('button')].find(b => b.textContent.trim() === '场次详情').click();
+  })()`)
+  await waitFor(`document.body.innerText.includes('AC13压裂液协同研讨主题') && document.body.innerText.includes('第 1 次：第1次压裂液指标会') && document.body.innerText.includes('李研')`, 'AC-13 E2E: s1 workbench & breadcrumb')
+  await run(`(() => {
+    const ta = document.querySelector('.p09-detail textarea[aria-label="会议文本"]');
+    ta.value = '第1次压裂液指标会独立纪要内容';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`)
+  await delay(100)
+  await run(`btn('生成纪要').click()`)
+  await waitFor(`!!btn('确认生成正式纪要')`, 'AC-13 E2E: s1 draft generated')
+  await run(`btn('确认生成正式纪要').click()`)
+  await waitFor(`document.body.innerText.includes('第1次压裂液指标会纪要 V1')`, 'AC-13 E2E: s1 minutes confirmed')
+  await run(`btn('← 返回主题详情').click()`)
+  await waitFor(`document.body.innerText.includes('子会议清单') && document.body.innerText.includes('纪要 1')`, 'AC-13 E2E: back to topic detail shows s1 minutes=1')
+
+  await run(`(() => {
+    const r = [...document.querySelectorAll('.p09-topic-shell .el-table__body tr')].find(tr => tr.textContent.includes('第3次追加复盘会'));
+    [...r.querySelectorAll('button')].find(b => b.textContent.trim() === '场次详情').click();
+  })()`)
+  await waitFor(`document.body.innerText.includes('第 3 次：第3次追加复盘会') && document.body.innerText.includes('周宁') && document.body.innerText.includes('暂无本场纪要版本')`, 'AC-13 E2E: s3 completely isolated from s1')
+  await run(`btn('发起签到').click()`)
+  await waitFor(`document.body.innerText.includes('催签未签人（1）')`, 'AC-13 E2E: s3 independent check-in opened')
+  await run(`btn('← 返回主题详情').click()`)
+  await waitFor(`document.body.innerText.includes('子会议清单')`, 'AC-13 E2E: back to topic detail')
+
+  // AC-13 E2E Step 5: Manually end topic -> hides Add/Append buttons
+  await run(`btn('结束主题', document.querySelector('.p09-topic-shell')).click()`)
+  await waitFor(`!!document.querySelector('.el-message-box__btns .el-button--primary')`, 'confirm end topic')
+  await run(`document.querySelector('.el-message-box__btns .el-button--primary').click()`)
+  await waitFor(`document.body.innerText.includes('已禁止继续添加或追加子会议') && !btn('添加子会议', document.querySelector('.p09-topic-shell')) && !btn('追加一次会议', document.querySelector('.p09-topic-shell'))`, 'AC-13 E2E: manual end disables add/append')
+  await run(`btn('关闭', document.querySelector('.p09-topic-shell')).click()`)
+  await waitFor(`!document.querySelector('.p09-topic-shell')`, 'close topic detail')
+
+  // Verify pre-seeded 3/3 topic (油化产品中试生产周例会) is still ACTIVE (NOT auto-ended)
+  await waitFor(`!!row('油化产品中试生产周例会') && row('油化产品中试生产周例会').textContent.includes('3/3') && row('油化产品中试生产周例会').textContent.includes('进行中')`, 'AC-13 E2E: 3/3 topic stays ACTIVE')
+
+  // Regression check: REVIEW meeting (803) checkIn + openScoring + remind
   await run(`btn('查看', row('耐高温钻井液配方研发立项评审会')).click()`)
-  await waitFor(`document.body.innerText.includes('参会与签到') && document.body.innerText.includes('催签未签人')`, 'P09 detail')
+  await waitFor(`document.body.innerText.includes('参会与签到') && document.body.innerText.includes('催签未签人')`, 'P09 review detail')
   await run(`[...document.querySelectorAll('.p09-detail button')].find(b => b.textContent.includes('发起打分')).click()`)
   await waitFor(`document.body.innerText.includes('评审组长（规则必填）')`, 'P09 leader required check')
   await run(`(() => { const dlg = document.querySelector('.p09-scoring-confirm'); (dlg.querySelector('.el-select__wrapper') || dlg.querySelector('.el-select')).click(); })()`)

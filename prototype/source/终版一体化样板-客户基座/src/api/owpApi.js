@@ -36,6 +36,15 @@ export const reviewRoundApi = {
   decideCorrection: (correctionId, data) => cAxios(`/reviewCorrection/${correctionId}/decide`, 'POST', data),
 }
 
+export const meetingTopicApi = {
+  create: data => cAxios('/meetingTopic', 'POST', data),
+  update: data => cAxios('/meetingTopic', 'PUT', data),
+  detail: topicId => cAxios(`/meetingTopic/${topicId}`, 'GET'),
+  addSession: (topicId, data) => cAxios(`/meetingTopic/${topicId}/sessions`, 'POST', data),
+  appendPlan: (topicId, data) => cAxios(`/meetingTopic/${topicId}/append`, 'POST', data),
+  changeState: (topicId, data) => cAxios(`/meetingTopic/${topicId}/state`, 'POST', data),
+}
+
 export const meetingApi = {
   page: (pageNum, pageSize, data) => cAxios(`/meeting/${pageNum}/${pageSize}`, 'GET', data),
   detail: meetingId => cAxios(`/meeting/${meetingId}`, 'GET'),

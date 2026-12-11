@@ -63,7 +63,7 @@ export async function cAxios(path, method, d = {}) {
   if (path === '/reviewRound/expertDomains' && method === 'GET') return listExpertDomains()
   if (path === '/reviewRound/experts' && method === 'GET') return searchExperts(d)
   if (path === '/reviewRound/launch' && method === 'POST') return startReview(d, db)
-  if (/^\/reviewRound\/\d+\/(scoringPreview|openScoring)$/.test(path) || (/^\/reviewRound\/\d+\/remind$/.test(path) && d.source === 'p09') || path.startsWith('/meetingCheckIn/') || path.startsWith('/meeting')) {
+  if (/^\/reviewRound\/\d+\/(scoringPreview|openScoring)$/.test(path) || (/^\/reviewRound\/\d+\/remind$/.test(path) && d.source === 'p09') || path.startsWith('/meetingTopic') || path.startsWith('/meetingCheckIn/') || path.startsWith('/meeting')) {
     return handleMeeting(path, method, d)
   }
   if (/^\/(reviewRound|reviewCorrection)\//.test(path)) {

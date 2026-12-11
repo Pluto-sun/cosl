@@ -163,15 +163,28 @@ try {
   await run(`btn('取消', dialog('评审轮次详情')).click()`)
   await waitFor(`!dialog('评审轮次详情')`, 'P06 close closed')
 
-  // P08 / P09 shots
+  // P08 / P09 shots (V1.3 Normal Meeting Topic + Sub-Session & REVIEW/STAGE)
   await run(`clickTab('会议管理')`)
-  await waitFor(`!!row('耐高温钻井液配方研发立项评审会')`, 'P08 list')
+  await waitFor(`!!row('耐高温钻井液配方工艺讨论会') && !!row('耐高温钻井液配方研发立项评审会')`, 'P08 list')
   await shot('p08-list')
-  await run(`btn('新增').click()`)
-  await waitFor(`!!dialog('新增普通会议')`, 'P08 insert')
+  await run(`btn('新建普通会议主题').click()`)
+  await waitFor(`!!dialog('新建普通会议主题')`, 'P08 insert topic')
   await shot('p08-insert')
-  await run(`btn('取消', dialog('新增普通会议')).click()`)
-  await waitFor(`!dialog('新增普通会议')`, 'P08 close insert')
+  await run(`btn('取消', dialog('新建普通会议主题')).click()`)
+  await waitFor(`!dialog('新建普通会议主题')`, 'P08 close insert')
+  // P09 Normal Meeting Topic Detail + Sub-Session Workbench shots
+  await run(`btn('查看详情', row('耐高温钻井液配方工艺讨论会')).click()`)
+  await waitFor(`!!dialog('普通会议主题详情') && dialog('普通会议主题详情').innerText.includes('开会进度 3/2')`, 'P09 topic detail')
+  await shot('p09-topic-detail')
+  await run(`(() => {
+    const r = [...document.querySelectorAll('.p09-topic-shell .el-table__body tr')].find(tr => tr.textContent.includes('第2次流变性试验方案研讨'));
+    [...r.querySelectorAll('button')].find(b => b.textContent.trim() === '场次详情').click();
+  })()`)
+  await waitFor(`!!dialog('子会议单场工作台') && dialog('子会议单场工作台').innerText.includes('返回主题详情')`, 'P09 session workbench')
+  await shot('p09-session-detail')
+  await run(`btn('取消', dialog('子会议单场工作台')).click()`)
+  await waitFor(`!dialog('子会议单场工作台')`, 'P09 close session workbench')
+  // Existing REVIEW P09 shots
   await run(`btn('查看', row('深水半潜平台井控系统方案评审会')).click()`)
   await waitFor(`!!dialog('会议详情') && !!btn('发起签到', dialog('会议详情'))`, 'P09 not started')
   await shot('p09-not-started')
@@ -348,7 +361,7 @@ try {
   await waitFor(`document.body.innerText.includes('本单已驳回终止')`, 'P17 rejected')
   await shot('p17-h5-rejected')
 
-  console.log('All 45 frontend screenshots captured successfully!')
+  console.log('All 47 frontend screenshots captured successfully!')
 } finally {
   socket?.close()
   child.kill()
