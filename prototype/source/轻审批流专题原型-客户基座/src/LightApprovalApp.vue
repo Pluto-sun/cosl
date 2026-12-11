@@ -64,8 +64,8 @@
      <el-card shadow="never" style="max-width:760px;margin:24px auto">
       <template #header><strong>与既有专业流程管理（P01 / P02）的双轨分工</strong></template>
       <p style="font-size:13px;color:#4a5568;line-height:1.8;margin:0">
-       1. <strong>专业 BPMN 流程（原 P01/P02）</strong>：面向研发与运维人员，绑定已有业务表（如科研立项、评审会等待节点），继续复用既有 <code>@lbtg/sys</code> <code>FlowablePage</code> 与 <code>bpmn-js</code> 设计器。<br>
-       2. <strong>轻审批流管理（M5：P14–P17）</strong>：面向普通业务管理员，3 步零代码配置表单与仿钉钉节点树，发布时后端自动编译为标准 Flowable <code>BpmnModel</code> 并部署至既有 <code>cosl-oc-sys</code> 流程引擎，纯独立运行且天然复用平台待办与流程图能力。
+       1. <strong>专业 BPMN 流程（原 P01/P02）</strong>：直接嵌入客户既有流程管理页面（不纳入本期定制开发填报范围），面向研发与运维人员，绑定已有业务表，继续复用既有 <code>@lbtg/sys</code> <code>FlowablePage</code> 与 <code>bpmn-js</code> 设计器。<br>
+       2. <strong>轻审批流管理（M5：P14–P17）</strong>：面向普通业务管理员，3 步配置（基础设置 → 拉取绑定客户零代码平台已发布表单 <code>formId</code> → 仿钉钉节点树，条件分支仅限必填金额/单选且支持删除），发布时后端自动编译为标准 Flowable <code>BpmnModel</code> 并部署至既有 <code>cosl-oc-sys</code> 流程引擎；提交时由零代码平台保存表单数据返回 <code>formDataId</code>，本模块仅存流程状态与 <code>formId + formDataId</code>（零表单快照）。
       </p>
      </el-card>
     </div>

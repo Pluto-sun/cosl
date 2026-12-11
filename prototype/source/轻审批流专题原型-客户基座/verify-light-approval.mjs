@@ -93,7 +93,7 @@ const waitFor = async (cond, label, timeout = 8000) => {
     if (await run(`Boolean(${cond})`)) return
     await delay(120)
   }
-  throw new Error(`Timeout waiting for ${label}\n` + (await run('document.body.innerText.slice(0, 1200)')))
+  throw new Error(`Timeout waiting for ${label}\n` + (await run('document.body.innerText.slice(0, 1500)')))
 }
 
 try {
@@ -103,7 +103,7 @@ try {
   await c('Network.enable')
   await c('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0})
 
-  // --- PC E2E (@lbtg/sys visual alignment + P14/P15/P16) ---
+  // --- PC E2E (@lbtg/sys visual alignment + V1.4 P14/P15/P16) ---
   await c('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false})
   await c('Page.navigate', {url: pathToFileURL(pcHtmlPath).href})
   await waitFor(`document.readyState==="complete" && document.body.innerText.includes('AP-20261209-001')`, 'PC approval center render')
@@ -123,25 +123,49 @@ try {
     window.btn = (label, rt = document) => [...rt.querySelectorAll('button')].find(x => x.offsetWidth && x.textContent.replace(/[\\ue000-\\uf8ff]/g, '').trim() === label);
   `)
 
-  // Open detail drawer & approve
+  // P16: Open detail drawer -> verify formId + formDataId dynamic rendering & approve
   await run(`btn('立即审批').click()`)
-  await waitFor(`document.body.innerText.includes('审批单详情') && document.body.innerText.includes('高温高压流变仪转子组件')`, 'PC detail drawer')
+  await waitFor(`document.body.innerText.includes('审批单详情') && document.body.innerText.includes('LC_FORM_LAB_001') && document.body.innerText.includes('LC_DATA_20261209_0001') && document.body.innerText.includes('高温高压流变仪转子组件')`, 'PC detail drawer with formId + formDataId')
   await run(`btn('同意通过').click()`)
   await waitFor(`document.body.innerText.includes('已同意')`, 'PC approve task')
   await run(`btn('关闭').click()`)
   await delay(200)
 
-  // Go to Template Management -> open designer
+  // P14 Step 2: Template Management -> Zero-Code Form Binder (NO drag-and-drop designer)
   await run(`clickMainTab('审批模板管理')`)
-  await waitFor(`document.body.innerText.includes('实验室物资领用申请') && !!btn('新建审批模板')`, 'PC template list')
+  await waitFor(`document.body.innerText.includes('实验室物资领用申请') && document.body.innerText.includes('LC_FORM_LAB_001') && !!btn('新建审批模板')`, 'PC template list shows bound formId')
   await run(`btn('设计编辑').click()`)
-  await waitFor(`document.body.innerText.includes('基础控件库') && document.body.innerText.includes('物资名称及规格')`, 'PC form designer')
-  await run(`[...document.querySelectorAll('.fd-pill')].find(p => p.textContent.includes('单行文本')).click()`)
-  await waitFor(`document.body.innerText.includes('共 8 个字段')`, 'PC form designer add field')
+  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单') && document.body.innerText.includes('不存储表单结构快照') && document.body.innerText.includes('可用于条件分支（必填金额/单选）')`, 'P14 Step 2 low-code form binder')
+  const hasDragDesigner = await run(`Boolean(document.querySelector('.fd-pill') || document.body.innerText.includes('基础控件库'))`)
+  assert.equal(hasDragDesigner, false, 'V1.4: P14 Step 2 must NOT have self-built drag-and-drop form designer')
 
-  // Switch to Step 3: DingTalk flow tree & Flowable preview
+  // Verify switching to no-condition form clears invalid condition and displays disabled reason in Step 3, then switch back
+  await run(`[...document.querySelectorAll('.lcb-form-item')].find(el => el.textContent.includes('部门常规事项报备单')).click()`)
+  await waitFor(`document.body.innerText.includes('LC_FORM_NOTICE_005') && document.body.innerText.includes('不含「必填金额（数字）」或「必填单选」字段')`, 'Switch to no-condition form')
+  await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
+  await waitFor(`document.body.innerText.includes('条件分支添加已自动禁用')`, 'Step 3 shows disabled reason when 0 condition fields')
+  await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('绑定零代码表单')).click()`)
+  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单')`, 'Back to Step 2')
+  await run(`[...document.querySelectorAll('.lcb-form-item')].find(el => el.textContent.includes('实验室物资领用申请表')).click()`)
+  await waitFor(`document.body.innerText.includes('LC_FORM_LAB_001')`, 'Re-bind LC_FORM_LAB_001')
+
+  // P14 Step 3: Strict Condition Field Filtering & Condition Branch Deletion
   await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
   await waitFor(`document.body.innerText.includes('大额领用（≥ 5000 元）') && document.body.innerText.includes('流程结束')`, 'PC flow tree designer')
+
+  // Open condition branch drawer -> verify dropdown strictly ONLY has required number/select fields
+  await run(`document.querySelector('.ft-card-cond').click()`)
+  await waitFor(`document.body.innerText.includes('条件分支设置') && document.body.innerText.includes('仅限绑定零代码表单中必填的金额/单选字段')`, 'Condition drawer open')
+  await run(`(() => { const sel = document.querySelector('.el-drawer .el-select'); (sel.querySelector('.el-select__wrapper') || sel).click(); })()`)
+  await waitFor(`[...document.querySelectorAll('.el-select-dropdown__item')].some(i => i.offsetParent && i.textContent.includes('预估金额'))`, 'Condition field dropdown open')
+  const condOptions = await run(`[...document.querySelectorAll('.el-select-dropdown__item')].filter(i => i.offsetParent).map(i => i.textContent.trim())`)
+  assert.deepEqual(condOptions, ['预估金额（必填金额/数字）', '紧急程度（必填单选）'], 'V1.4: condition field dropdown must STRICTLY only include required number/select fields')
+  // Select 预估金额 to restore valid condition after the earlier form-switch test
+  await run(`[...document.querySelectorAll('.el-select-dropdown__item')].find(i => i.offsetParent && i.textContent.includes('预估金额')).click()`)
+  await delay(150)
+  await run(`document.querySelector('.el-drawer__close-btn')?.click()`)
+  await delay(200)
+
   // Verify P14 approver type options: ONLY 指定角色 & 指定人员, NO 部门主管
   await run(`document.querySelector('.ft-card.is-app').click()`)
   await waitFor(`document.body.innerText.includes('审批人类型') && document.body.innerText.includes('指定角色')`, 'P14 approver drawer open')
@@ -150,8 +174,34 @@ try {
   assert.equal(await run(`document.body.innerText.includes('部门主管')`), false, 'P14 flow tree designer must NOT contain 部门主管')
   await run(`document.querySelector('.el-drawer__close-btn')?.click()`)
   await delay(200)
+
+  // V1.4 Critical Fix Verification: Condition Branch Deletion (Single branch + Whole ROUTE + Auto-teardown < 2 branches)
+  // Test A: Add 3rd branch -> delete single branch -> back to 2 branches, downstream CC intact
+  assert.equal(await run(`document.querySelectorAll('.ft-branch-col').length`), 2, 'Initial ROUTE has 2 branches')
+  await run(`document.querySelector('.ft-add-branch-btn').click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-col').length === 3`, 'Add 3rd condition branch')
+  await run(`document.querySelectorAll('.ft-del-branch')[1].click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-col').length === 2 && document.body.innerText.includes('抄送综合办备案')`, 'Delete single branch keeps 2 branches and downstream CC')
+
+  // Test B: Insert new ROUTE after START -> delete whole ROUTE node -> original ROUTE + downstream CC remain intact!
+  await run(`document.querySelector('[aria-label="在发起人后添加节点"]').click()`)
+  await waitFor(`[...document.querySelectorAll('.ft-add-menu button')].some(b => b.offsetParent && b.textContent.includes('条件分支'))`, 'Add menu open after START')
+  await run(`[...document.querySelectorAll('.ft-add-menu button')].find(b => b.offsetParent && b.textContent.includes('条件分支')).click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 2`, 'Inserted new ROUTE node')
+  await run(`document.querySelector('.ft-del-route-btn').click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 1 && document.body.innerText.includes('大额领用（≥ 5000 元）') && document.body.innerText.includes('抄送综合办备案')`, 'Delete whole ROUTE reattaches downstream trunk intact')
+
+  // Test C: Insert new ROUTE after START -> delete its sole non-default branch -> auto-teardown whole ROUTE & keep downstream trunk intact!
+  await run(`document.querySelector('[aria-label="在发起人后添加节点"]').click()`)
+  await waitFor(`[...document.querySelectorAll('.ft-add-menu button')].some(b => b.offsetParent && b.textContent.includes('条件分支'))`, 'Add menu open 2nd time')
+  await run(`[...document.querySelectorAll('.ft-add-menu button')].find(b => b.offsetParent && b.textContent.includes('条件分支')).click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 2`, 'Inserted 2nd test ROUTE node')
+  await run(`document.querySelector('.ft-del-branch').click()`)
+  await waitFor(`document.querySelectorAll('.ft-branch-box').length === 1 && document.body.innerText.includes('大额领用（≥ 5000 元）') && document.body.innerText.includes('抄送综合办备案')`, 'Deleting branch when <2 remain auto-tears down ROUTE and preserves downstream trunk')
+
+  // Flowable compile preview check
   await run(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('预览 Flowable 编译结构')).click()`)
-  await waitFor(`document.body.innerText.includes('ExclusiveGateway') && document.body.innerText.includes('light_lab_material_v2')`, 'Flowable compile preview')
+  await waitFor(`document.body.innerText.includes('ExclusiveGateway') && document.body.innerText.includes('light_lab_material_v2') && document.body.innerText.includes('LC_FORM_LAB_001')`, 'Flowable compile preview')
   assert.equal(await run(`document.body.innerText.includes('deptHeadResolver') || document.body.innerText.includes('部门主管')`), false, 'BPMN preview must NOT reference deptHeadResolver or 部门主管')
   assert.equal(await run(`document.body.innerText.includes('candidateGroups=["DEPT_MGR"]')`), true, 'BPMN preview must compile role node to candidateGroups=["DEPT_MGR"]')
   await run(`btn('我知道了').click()`)
@@ -161,16 +211,16 @@ try {
   await run(`btn('发布上线').click()`)
   await waitFor(`document.body.innerText.includes('V3')`, 'Template published as V3')
 
-  // Go to Launch Approval -> live condition preview
+  // P15: Launch Approval -> live condition preview + two-step submit generating formDataId
   await run(`clickMainTab('发起审批')`)
   await waitFor(`document.body.innerText.includes('实验室物资领用申请')`, 'Launch approval cards')
   await run(`[...document.querySelectorAll('.launch-card')].find(c => c.textContent.includes('实验室物资领用申请')).click()`)
-  await waitFor(`document.body.innerText.includes('实时匹配审批路径')`, 'Dynamic form dialog')
+  await waitFor(`document.body.innerText.includes('实时匹配审批路径') && document.body.innerText.includes('LC_FORM_LAB_001')`, 'Dynamic form dialog')
   await run(`(() => { const inp = document.querySelector('.df-num input'); inp.value = '8000'; inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); })()`)
   await waitFor(`document.body.innerText.includes('物资与分管领导会签')`, 'Dynamic condition branch >= 5000 matched live')
   await run(`btn('取消').click()`)
 
-  // Verify rejected copy-relaunch as applicant 李建国
+  // P16: Verify rejected copy-relaunch by formDataId + new formDataId submission + withdraw as applicant 李建国
   await run(`clickMainTab('审批中心')`)
   await waitFor(`!!document.querySelector('.m5-role-switch .el-select')`, 'Approval center user selector')
   await run(`(() => { const s = document.querySelector('.m5-role-switch .el-select'); (s.querySelector('.el-select__wrapper') || s).click(); })()`)
@@ -180,14 +230,30 @@ try {
   await run(`[...document.querySelectorAll('.ac-tabs .el-tabs__item')].find(i => i.textContent.includes('我发起的')).click()`)
   await waitFor(`document.body.innerText.includes('AP-20261208-003')`, 'Applicant sees rejected instance')
   await run(`(() => { const row = [...document.querySelectorAll('.el-table__row')].find(r => r.textContent.includes('AP-20261208-003')); row.querySelector('button').click(); })()`)
-  await waitFor(`!!btn('复制并重新发起')`, 'Rejected detail shows copy-relaunch button')
+  await waitFor(`!!btn('复制并重新发起') && document.body.innerText.includes('LC_DATA_20261207_0003')`, 'Rejected detail shows copy-relaunch button & formDataId')
   await run(`btn('复制并重新发起').click()`)
-  await waitFor(`document.querySelector('.df-form input')?.value.includes('塘沽作业基地')`, 'Copy-relaunch pre-fills form values')
+  await waitFor(`document.querySelector('.df-form input')?.value.includes('塘沽作业基地') && document.body.innerText.includes('回填来源: LC_DATA_20261207_0003')`, 'Copy-relaunch pre-fills form values by formDataId')
+  await run(`btn('提交审批').click()`)
+  await waitFor(`document.body.innerText.includes('审批单详情') && document.body.innerText.includes('数据凭证 formDataId: LC_DATA_') && !document.body.innerText.includes('数据凭证 formDataId: LC_DATA_20261207_0003')`, 'Re-submitted copy generates new formDataId')
+  await run(`btn('撤回申请').click()`)
+  await waitFor(`document.body.innerText.includes('已撤回')`, 'Applicant withdraws newly launched instance before first approval')
 
-  // --- H5 E2E (P17 4 states + bottom opinion Sheet approve/reject) ---
+  // Verify zero snapshot persisted in localStorage
+  const lsAudit = await run(`(() => {
+    const raw = JSON.parse(localStorage.getItem('cosl-owp-final-m5-v14') || '{}');
+    const tplHasSchema = (raw.templates || []).some(t => 'formSchema' in t);
+    const instHasSnap = (raw.instances || []).some(i => 'frozenFormSchema' in i || 'formSchemaSnapshot' in i || 'formValues' in i || 'formData' in i);
+    const instAllBound = (raw.instances || []).every(i => Boolean(i.formId && i.formDataId));
+    return {tplHasSchema, instHasSnap, instAllBound, instCount: (raw.instances || []).length};
+  })()`)
+  assert.equal(lsAudit.tplHasSchema, false, 'V1.4 zero-snapshot: templates must NOT store formSchema')
+  assert.equal(lsAudit.instHasSnap, false, 'V1.4 zero-snapshot: instances must NOT store schema/data snapshots')
+  assert.equal(lsAudit.instAllBound, true, 'V1.4: all instances must bind formId + formDataId')
+
+  // --- H5 E2E (P17 4 states + formId/formDataId dynamic render + bottom opinion Sheet approve/reject) ---
   await c('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 2, mobile: true})
   await c('Page.navigate', {url: pathToFileURL(h5HtmlPath).href})
-  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('实验室物资领用申请')`, 'H5 pending render')
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('实验室物资领用申请') && document.body.innerText.includes('LC_FORM_LAB_001') && document.body.innerText.includes('LC_DATA_20261209_0001')`, 'H5 pending render with formId + formDataId')
   await waitFor(`document.documentElement.scrollWidth <= window.innerWidth`, 'H5 no horizontal overflow')
 
   // State 1: Approve on H5 via bottom Sheet
@@ -216,7 +282,7 @@ try {
 
   assert.deepEqual(network, [], 'Must make zero external HTTP requests')
   assert.deepEqual(errors, [], 'Must have zero runtime/console errors')
-  console.log('[PASS] Headless Chrome E2E passed for PC + P17 H5 light approval prototypes (0 network, 0 errors)')
+  console.log('[PASS] Headless Chrome E2E passed for V1.4 PC + P17 H5 light approval prototypes (0 network, 0 errors)')
 } finally {
   socket?.close()
   child.kill()

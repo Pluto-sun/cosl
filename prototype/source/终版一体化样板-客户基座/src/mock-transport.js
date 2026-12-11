@@ -50,7 +50,7 @@ const fail = (msg, code = 400, errors = []) => {
 
 export async function cAxios(path, method, d = {}) {
   d = d || {}
-  if (path.startsWith('/lightApproval/')) {
+  if (path.startsWith('/lightApproval/') || path.startsWith('/lowCode/')) {
     return handleLightApproval(path, method, d)
   }
   if (path.startsWith('/signatureAuthRecord/')) {

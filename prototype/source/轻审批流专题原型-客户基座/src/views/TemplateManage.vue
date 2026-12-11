@@ -29,7 +29,7 @@
     </el-form>
     <div class="cfg-line cfg-toolbar">
      <el-button v-if="canInsert" type="primary" @click="createNew">新建审批模板</el-button>
-     <span class="cfg-muted">面向授权业务管理员：3 步零代码配置表单与仿钉钉流程树，发布时版本自增并自动编译部署至平台 Flowable 引擎（历史在途单快照隔离）。</span>
+     <span class="cfg-muted">面向授权业务管理员：3 步配置（基础设置 → 绑定客户零代码平台已发布表单 → 仿钉钉流程树），发布时版本自增并自动编译部署至 Flowable 引擎（零表单快照）。</span>
      <div class="cfg-end m5-role-switch">
       <span class="cfg-muted">模拟身份：</span>
       <el-select v-model="store.currentUserId" size="small" style="width:196px" aria-label="切换轻审批模拟身份">
@@ -56,8 +56,13 @@
      </template>
     </el-table-column>
     <el-table-column label="分类" prop="category" width="110"/>
-    <el-table-column label="表单项" width="84">
-     <template #default="{row}">{{row.formSchema.length}} 项</template>
+    <el-table-column label="绑定零代码表单" min-width="190" show-overflow-tooltip>
+     <template #default="{row}">
+      <div class="tpl-form-cell">
+       <span>{{row.formName || '未绑定'}}</span>
+       <code class="tpl-form-id">{{row.formId || '—'}}</code>
+      </div>
+     </template>
     </el-table-column>
     <el-table-column label="可见发起范围" min-width="140">
      <template #default="{row}">
@@ -163,11 +168,8 @@ function createNew() {
     visibility: {scope: 'ALL', depts: [], roles: []},
     status: 'DRAFT',
     version: 1,
-    formSchema: [
-      {key: 'title', type: 'text', label: '申请事项', placeholder: '请输入申请事项', required: true},
-      {key: 'amount', type: 'number', label: '涉及金额', placeholder: '请输入金额', unit: '元', required: true, conditionable: true},
-      {key: 'detail', type: 'textarea', label: '具体说明', placeholder: '请填写申请原因及说明', required: true},
-    ],
+    formId: 'LC_FORM_MEMO_004',
+    formName: '综合事务请示单',
     flowTree: {
       id: uid('root'),
       type: 'START',
@@ -222,4 +224,6 @@ defineExpose({refresh})
 .tpl-meta{min-width:0}
 .tpl-title{font-weight:600;color:#1f2d3d;line-height:1.3}
 .tpl-sub{font-size:12px;color:#909399;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px}
+.tpl-form-cell{display:flex;flex-direction:column;gap:2px}
+.tpl-form-id{font-size:11px;color:#065798;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 </style>

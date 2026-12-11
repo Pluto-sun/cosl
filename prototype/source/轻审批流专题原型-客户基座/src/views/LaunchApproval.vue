@@ -15,7 +15,7 @@
     </el-form-item>
    </el-form>
    <div class="cfg-line cfg-toolbar">
-    <span class="cfg-muted">当前可见已发布模板 <strong>{{visibleTemplates.length}}</strong> 个（按登录人部门「{{me.dept}}」与角色实时过滤；提交后冻结表单 Schema 与流程版本快照）。</span>
+    <span class="cfg-muted">当前可见已发布模板 <strong>{{visibleTemplates.length}}</strong> 个（按登录人部门「{{me.dept}}」与角色实时过滤；按绑定零代码表单 JSON 动态渲染，提交时先调零代码平台保存数据得 <code>formDataId</code> 再发起流程）。</span>
     <div class="cfg-end m5-role-switch">
      <span class="cfg-muted">模拟发起人：</span>
      <el-select v-model="store.currentUserId" size="small" style="width:196px" aria-label="切换轻审批发起人">
@@ -36,9 +36,9 @@
         <strong>{{t.name}}</strong>
         <el-tag size="small" type="info">V{{t.version}}</el-tag>
        </div>
-       <p class="lc-desc">{{t.description || '点击填写表单发起审批'}}</p>
+       <p class="lc-desc">{{t.description || '点击填写零代码表单发起审批'}}</p>
        <div class="lc-meta">
-        <span>{{t.formSchema.length}} 个表单项 · 编码 {{t.code}}</span>
+        <span>表单：{{t.formName || t.formId}}（{{fieldCountOf(t.formId)}} 项）</span>
         <span class="lc-cta">立即发起 ›</span>
        </div>
       </div>
@@ -54,13 +54,17 @@
 <script setup>
 import {computed, ref} from 'vue'
 import DynamicFormDialog from './DynamicFormDialog.vue'
-import {DEMO_USERS, TEMPLATE_CATEGORIES, currentUser, isTemplateVisibleToUser, store} from '../approval-store'
+import {DEMO_USERS, TEMPLATE_CATEGORIES, currentUser, getLowCodeFormFields, isTemplateVisibleToUser, store} from '../approval-store'
 
 const emit = defineEmits(['launched'])
 const keyword = ref('')
 const category = ref('')
 const selectedTemplate = ref(null)
 const me = computed(() => currentUser())
+
+function fieldCountOf(formId) {
+  return getLowCodeFormFields(formId).length
+}
 
 const visibleTemplates = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -100,6 +104,6 @@ function onSubmitted(inst) {
 .lc-body{min-width:0;flex:1}
 .lc-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:#1f2d3d}
 .lc-desc{margin:5px 0 8px;font-size:12px;color:#606266;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.lc-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#909399}
-.lc-cta{color:var(--el-color-primary);font-weight:600}
+.lc-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#909399;gap:8px}
+.lc-cta{color:var(--el-color-primary);font-weight:600;flex-shrink:0}
 </style>
