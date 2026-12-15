@@ -606,9 +606,22 @@ try {
   // M5 V1.4 (Integrated in Total PC): P14 -> P15 -> P16
   await run(`clickTab('审批模板管理')`)
   await waitFor(`!!row('实验室物资领用申请') && document.body.innerText.includes('LC_FORM_LAB_001') && !!btn('新建审批模板')`, 'M5 P14 template list')
+  // Verify create flow Step 2: clicking a form shows only its field list and NO render preview block
+  await run(`btn('新建审批模板').click()`)
+  await waitFor(`document.body.innerText.includes('基础设置') && document.body.innerText.includes('绑定零代码表单')`, 'M5 P14 create designer open')
+  await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('绑定零代码表单')).click()`)
+  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单')`, 'M5 P14 create Step 2')
+  await run(`[...document.querySelectorAll('.lcb-form-item')].find(el => el.textContent.includes('部门常规事项报备单')).click()`)
+  await waitFor(`document.body.innerText.includes('LC_FORM_NOTICE_005') && document.body.innerText.includes('表单字段清单') && document.querySelectorAll('.lcb-field-table tbody tr').length >= 3`, 'M5 P14 create Step 2 field list shown on click')
+  assert.equal(await run(`Boolean(document.querySelector('.lcb-visual-preview') || document.body.innerText.includes('零代码表单渲染预览'))`), false, 'M5 P14 create Step 2 must NOT render 零代码表单渲染预览')
+  await run(`[...document.querySelectorAll('.td-left button')].find(b => b.textContent.includes('返回列表')).click()`)
+  await waitFor(`!!row('实验室物资领用申请')`, 'M5 P14 back to template list')
+  // Edit existing template: Step 2 field list only (no drag-and-drop designer, no render preview)
   await run(`btn('设计编辑', row('实验室物资领用申请')).click()`)
-  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单') && document.body.innerText.includes('不存储表单结构快照') && document.body.innerText.includes('可用于条件分支（必填金额/单选）')`, 'M5 P14 Step 2 low-code form binder')
+  await waitFor(`document.body.innerText.includes('客户零代码平台 · 已发布表单') && document.body.innerText.includes('不存储表单结构快照') && document.body.innerText.includes('表单字段清单') && document.body.innerText.includes('可用于条件分支（必填金额/单选）')`, 'M5 P14 Step 2 low-code form binder')
   assert.equal(await run(`Boolean(document.querySelector('.fd-pill') || document.body.innerText.includes('基础控件库'))`), false, 'M5 P14 Step 2 must NOT have drag-and-drop designer')
+  assert.equal(await run(`Boolean(document.querySelector('.lcb-visual-preview') || document.body.innerText.includes('零代码表单渲染预览'))`), false, 'M5 P14 Step 2 must NOT render 零代码表单渲染预览')
+  assert.ok(await run(`document.querySelectorAll('.lcb-field-table tbody tr').length >= 5 && document.querySelector('.lcb-field-table').innerText.includes('预估金额')`), 'M5 P14 Step 2 must display selected form field list')
   await run(`[...document.querySelectorAll('.td-steps button')].find(b => b.textContent.includes('流程设计')).click()`)
   await waitFor(`document.body.innerText.includes('大额领用（≥ 5000 元）')`, 'M5 P14 Step 3 flow tree')
   // Verify condition branch dropdown strictly filters required number/select fields

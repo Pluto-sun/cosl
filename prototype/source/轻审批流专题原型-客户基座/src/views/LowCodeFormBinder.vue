@@ -32,15 +32,15 @@
    </div>
   </aside>
 
-  <!-- 右侧：所选零代码表单只读结构预览 -->
-  <section class="lcb-preview-panel">
+  <!-- 右侧：所选零代码表单字段清单（只读） -->
+  <section class="lcb-fields-panel">
    <el-alert type="info" :closable="false" show-icon class="lcb-lock-banner"
     title="客户零代码平台已锁定关联流程的表单不可修改，本模块仅绑定 formId，不存储表单结构快照。"
     description="取消页面自建拖拽表单设计器：表单字段增删改由客户零代码平台统一维护；Step 3 条件分支仅自动读取下方标注为「可用于条件分支（必填金额/单选）」的字段。"/>
 
    <div v-if="selectedSchema" class="lcb-schema-card">
     <div class="lcb-schema-head">
-     <div>
+     <div class="lcb-schema-info">
       <div class="lcb-schema-title">
        <strong>{{selectedSchema.formName}}</strong>
        <el-tag size="small" type="primary" effect="plain">formId: {{selectedSchema.formId}}</el-tag>
@@ -48,45 +48,64 @@
        <el-tag v-if="selectedSchema.boundByFlow" size="small" type="warning">零代码侧已锁定结构</el-tag>
       </div>
       <div class="lcb-schema-sub">
-       分类：{{selectedSchema.category}} · 发布时间：{{selectedSchema.publishedAt}} · 共 {{selectedSchema.fields.length}} 个字段（其中 <strong>{{eligibleCount}}</strong> 个可用于 Step 3 条件分支）
+       分类：{{selectedSchema.category}} · 发布时间：{{selectedSchema.publishedAt}}
+      </div>
+     </div>
+     <div class="lcb-schema-stats">
+      <div class="lcb-stat">
+       <span class="lcb-stat-num">{{selectedSchema.fields.length}}</span>
+       <span class="lcb-stat-label">表单字段</span>
+      </div>
+      <div class="lcb-stat">
+       <span class="lcb-stat-num is-req">{{requiredCount}}</span>
+       <span class="lcb-stat-label">必填字段</span>
+      </div>
+      <div class="lcb-stat">
+       <span class="lcb-stat-num" :class="eligibleCount > 0 ? 'is-ok' : 'is-warn'">{{eligibleCount}}</span>
+       <span class="lcb-stat-label">条件分支可用</span>
       </div>
      </div>
     </div>
 
-    <el-alert v-if="eligibleCount === 0" type="warning" :closable="false" style="margin-bottom:12px"
+    <el-alert v-if="eligibleCount === 0" type="warning" :closable="false"
      title="当前绑定表单不含「必填金额（数字）」或「必填单选」字段，Step 3 条件分支将被禁用（仍可配置审批人与抄送人节点）。"/>
 
-    <!-- 字段元数据表格（只读） -->
-    <el-table :data="selectedSchema.fields" border size="small" class="lcb-field-table">
-     <el-table-column type="index" label="#" width="44"/>
-     <el-table-column label="字段标签" prop="label" min-width="150">
+    <div class="lcb-fields-bar">
+     <span class="lcb-fields-bar-title">表单字段清单（共 {{selectedSchema.fields.length}} 项）</span>
+     <el-tag size="small" type="info" effect="plain">GET /lightApproval/lowCodeForms/{{selectedSchema.formId}}/fields</el-tag>
+    </div>
+
+    <!-- 字段清单表格（只读） -->
+    <el-table :data="selectedSchema.fields" border stripe size="default" class="lcb-field-table">
+     <el-table-column type="index" label="#" width="48" align="center"/>
+     <el-table-column label="字段名称" prop="label" min-width="150">
       <template #default="{row}">
        <strong>{{row.label}}</strong>
        <span v-if="row.required" class="lcb-req">*</span>
       </template>
      </el-table-column>
-     <el-table-column label="字段 Key" prop="key" width="128">
+     <el-table-column label="字段 Key" prop="key" width="136">
       <template #default="{row}"><code>{{row.key}}</code></template>
      </el-table-column>
-     <el-table-column label="控件类型" width="112">
+     <el-table-column label="控件类型" width="118">
       <template #default="{row}">
        <el-tag size="small" :type="FIELD_TYPE_META[row.type]?.tag || 'info'" effect="plain">
         {{FIELD_TYPE_META[row.type]?.label || row.type}}
        </el-tag>
       </template>
      </el-table-column>
-     <el-table-column label="必填" width="74">
+     <el-table-column label="是否必填" width="84" align="center">
       <template #default="{row}">
        <el-tag size="small" :type="row.required ? 'danger' : 'info'" effect="plain">{{row.required ? '必填' : '选填'}}</el-tag>
       </template>
      </el-table-column>
-     <el-table-column label="条件分支资格" min-width="210">
+     <el-table-column label="条件分支资格" min-width="220">
       <template #default="{row}">
        <el-tag v-if="row.conditionEligible" size="small" type="success" effect="dark">可用于条件分支（必填金额/单选）</el-tag>
        <span v-else class="lcb-not-eligible">{{notEligibleReason(row)}}</span>
       </template>
      </el-table-column>
-     <el-table-column label="选项 / 单位 / 提示" min-width="175">
+     <el-table-column label="选项 / 单位 / 说明" min-width="190">
       <template #default="{row}">
        <span v-if="row.options?.length">{{row.options.join(' / ')}}</span>
        <span v-else-if="row.unit">单位：{{row.unit}}</span>
@@ -95,26 +114,6 @@
       </template>
      </el-table-column>
     </el-table>
-
-    <!-- 表单视觉预览（只读） -->
-    <div class="lcb-visual-preview">
-     <div class="lcb-visual-head">
-      <span>零代码表单渲染预览（只读 · P15 发起与 P16/P17 详情按此 JSON 动态渲染）</span>
-      <el-tag size="small" type="info" effect="plain">GET /lightApproval/lowCodeForms/{{selectedSchema.formId}}/fields</el-tag>
-     </div>
-     <div class="lcb-visual-grid">
-      <div v-for="f in selectedSchema.fields" :key="f.key" class="lcb-visual-field"
-       :class="{'is-eligible': f.conditionEligible}">
-       <div class="lcb-vf-label">
-        <span><b v-if="f.required" class="lcb-req">* </b>{{f.label}}</span>
-        <el-tag v-if="f.conditionEligible" size="small" type="success" effect="plain">条件可用</el-tag>
-       </div>
-       <div class="lcb-vf-box">
-        {{previewBoxText(f)}}
-       </div>
-      </div>
-     </div>
-    </div>
    </div>
 
    <el-empty v-else description="请从左侧拉取列表选择一个已发布的零代码表单进行绑定"/>
@@ -135,6 +134,7 @@ const category = ref('')
 
 const forms = computed(() => listPublishedLowCodeForms({keyword: keyword.value, category: category.value}))
 const selectedSchema = computed(() => (props.modelValue ? getLowCodeFormSchema(props.modelValue) : null))
+const requiredCount = computed(() => (selectedSchema.value?.fields || []).filter(f => f.required).length)
 const eligibleCount = computed(() => (selectedSchema.value?.fields || []).filter(f => f.conditionEligible).length)
 
 function selectForm(f) {
@@ -148,14 +148,6 @@ function notEligibleReason(row) {
     return '非必填项（不可用于条件分支）'
   }
   return `${FIELD_TYPE_META[row.type]?.label || row.type}类型（不支持条件分支）`
-}
-
-function previewBoxText(f) {
-  if (f.type === 'select') return `单选：${(f.options || []).join(' / ')}`
-  if (f.type === 'checkbox') return `多选：${(f.options || []).join(' / ')}`
-  if (f.type === 'number') return `${f.placeholder || '请输入数值'}${f.unit ? `（${f.unit}）` : ''}`
-  if (f.type === 'attachment') return `📎 ${f.tip || '附件上传（复用平台文件服务）'}`
-  return f.placeholder || `请输入${f.label}`
 }
 </script>
 <style scoped>
@@ -174,22 +166,24 @@ function previewBoxText(f) {
 .lcb-cond-ok{color:#166d4d;font-weight:600}
 .lcb-cond-none{color:#926116}
 
-.lcb-preview-panel{padding:16px 20px 28px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:14px}
+.lcb-fields-panel{padding:16px 20px 24px;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:14px}
 .lcb-lock-banner{flex-shrink:0}
-.lcb-schema-card{background:#fff;border:1px solid #e4e7ed;border-radius:8px;padding:16px 18px;box-shadow:0 1px 4px rgba(15,35,66,.04)}
-.lcb-schema-head{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #ebeef5}
+.lcb-schema-card{background:#fff;border:1px solid #e4e7ed;border-radius:8px;padding:16px 18px 20px;box-shadow:0 1px 4px rgba(15,35,66,.04);display:flex;flex-direction:column;gap:12px}
+.lcb-schema-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-bottom:12px;border-bottom:1px solid #ebeef5}
+.lcb-schema-info{min-width:0}
 .lcb-schema-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;color:#1f2d3d}
 .lcb-schema-sub{font-size:12px;color:#606266;margin-top:6px}
+.lcb-schema-stats{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.lcb-stat{min-width:84px;padding:6px 12px;background:#f8fafc;border:1px solid #e4e7ed;border-radius:6px;text-align:center}
+.lcb-stat-num{display:block;font-size:16px;font-weight:700;line-height:1.25;color:#1f2d3d}
+.lcb-stat-num.is-req{color:#e23e1d}
+.lcb-stat-num.is-ok{color:#166d4d}
+.lcb-stat-num.is-warn{color:#b45309}
+.lcb-stat-label{display:block;font-size:11px;color:#606266;margin-top:2px}
+.lcb-fields-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.lcb-fields-bar-title{font-size:13px;font-weight:600;color:#1f2d3d}
 .lcb-req{color:#e23e1d;margin-left:2px}
 .lcb-not-eligible{font-size:12px;color:#909399}
 .lcb-muted{color:#909399;font-size:12px}
 .lcb-field-table code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#065798;background:#f0f6fc;padding:1px 5px;border-radius:3px}
-
-.lcb-visual-preview{margin-top:16px;padding:14px;background:#f8fafc;border:1px solid #e4e7ed;border-radius:6px}
-.lcb-visual-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;font-weight:600;color:#1f2d3d;margin-bottom:10px}
-.lcb-visual-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(240px, 1fr));gap:10px}
-.lcb-visual-field{padding:9px 11px;border:1px solid #e4e7ed;border-radius:6px;background:#fff}
-.lcb-visual-field.is-eligible{border-color:#95d475;background:#f6ffed}
-.lcb-vf-label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:#303133;margin-bottom:6px;font-weight:500}
-.lcb-vf-box{font-size:12px;color:#909399;background:#f7f8fa;border:1px dashed #dcdfe6;border-radius:4px;padding:6px 8px}
 </style>
