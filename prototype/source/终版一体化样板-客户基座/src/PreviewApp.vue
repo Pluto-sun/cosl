@@ -24,7 +24,7 @@
   </nav>
   <div class="p08-workspace">
    <aside class="submenu-left p08-side" aria-label="业务协同管理菜单">
-    <el-menu class="left-menu" :default-active="active" :default-openeds="['review','seal','lightApproval']" @select="selectTab" :collapse="folded" :collapse-transition="false">
+    <el-menu class="left-menu" :default-active="active" :default-openeds="['review','lightApproval']" @select="selectTab" :collapse="folded" :collapse-transition="false">
      <el-menu-item index="flow"><el-icon><IconConnection/></el-icon><template #title>业务流程管理</template></el-menu-item>
      <el-sub-menu index="review">
       <template #title><el-icon><IconDocumentChecked/></el-icon><span>评审流程管理</span></template>
@@ -34,11 +34,6 @@
       <el-menu-item index="launch">立项评审发起</el-menu-item>
      </el-sub-menu>
      <el-menu-item index="meeting"><el-icon><IconCalendar/></el-icon><template #title>会议管理</template></el-menu-item>
-     <el-sub-menu index="seal">
-      <template #title><el-icon><IconEditPen/></el-icon><span>签章管理</span></template>
-      <el-menu-item index="authRecord">认证记录</el-menu-item>
-      <el-menu-item index="signature">签署记录</el-menu-item>
-     </el-sub-menu>
      <el-sub-menu index="lightApproval">
       <template #title><el-icon><IconChecked/></el-icon><span>轻审批流管理</span></template>
       <el-menu-item index="lightTemplate">审批模板管理</el-menu-item>
@@ -65,8 +60,6 @@
     <RoundPage v-else-if="active==='round'" :key="'round'+refreshKey"/>
     <ReviewLaunch v-else-if="active==='launch'" :key="'launch'+refreshKey" :round="demoRound" @changed="demoRound=$event" @work="workOpen=true"/>
     <MeetingPage v-else-if="active==='meeting'" :key="'meeting'+refreshKey"/>
-    <AuthRecordPage v-else-if="active==='authRecord'" :key="'authRecord'+refreshKey"/>
-    <SignaturePage v-else-if="active==='signature'" :key="'signature'+refreshKey"/>
     <TemplateManage v-else-if="active==='lightTemplate'" :key="'lightTemplate'+refreshKey" @edit="editingTemplate=$event"/>
     <LaunchApproval v-else-if="active==='lightLaunch'" :key="'lightLaunch'+refreshKey" @launched="onLightLaunched"/>
     <ApprovalCenter v-else-if="active==='lightCenter'" ref="lightCenterRef" :key="'lightCenter'+refreshKey" @go-launch="active='lightLaunch'" @preview-h5="h5PreviewInst=$event"/>
@@ -89,8 +82,6 @@ import ConfigPage from './views/ConfigPage.vue'
 import RoundPage from './views/RoundPage.vue'
 import ReviewLaunch from './views/ReviewLaunch.vue'
 import MeetingPage from './views/MeetingPage.vue'
-import AuthRecordPage from './views/AuthRecordPage.vue'
-import SignaturePage from './views/SignaturePage.vue'
 import WorkScore from './views/WorkScore.vue'
 import WorkCheckIn from './views/WorkCheckIn.vue'
 import TemplateManage from '../../轻审批流专题原型-客户基座/src/views/TemplateManage.vue'
@@ -113,8 +104,6 @@ const tabDefs = [
   { name: 'rule', label: '评审规则管理', icon: 'Operation' },
   { name: 'round', label: '统一评审查询', icon: 'DocumentChecked' },
   { name: 'meeting', label: '会议管理', icon: 'Calendar' },
-  { name: 'authRecord', label: '认证记录', icon: 'UserFilled' },
-  { name: 'signature', label: '签署记录', icon: 'EditPen' },
   { name: 'launch', label: '立项评审发起', icon: 'Files' },
   { name: 'flow', label: '流程定义管理', icon: 'Connection' },
   { name: 'lightTemplate', label: '审批模板管理', icon: 'Setting' },

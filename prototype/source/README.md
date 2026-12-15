@@ -2,10 +2,10 @@
 
 本目录包含两套 Vue 3 + Element Plus 原型构建源码，以及零客户源码依赖时的轻量兼容兜底层（`shared/cosl-shim/`）：
 
-- `终版一体化样板-客户基座/`：构建全模块（M1–M5，覆盖 P01–P17）3 份离线单文件 HTML：
-  - `prototype/前端原型/COSL-业务协同管理-PC端全模块-终版评审.html`（P01–P06、P08/P09、P11、P13、**P14–P16 轻审批流管理**）
-  - `prototype/前端原型/COSL-海能Work专家评分H5-终版评审.html`（P07）
-  - `prototype/前端原型/COSL-海能Work会议签到H5-终版评审.html`（P10）
+- `终版一体化样板-客户基座/`：构建全模块（M1/M2/M3/M5，V1.5 已移除原 M4 签章管理 P11/P13）3 份离线单文件 HTML：
+  - `prototype/前端原型/COSL-业务协同管理-PC端全模块-终版评审.html`（P01–P06、P08/P09、**P14–P16 轻审批流管理**）
+  - `prototype/前端原型/COSL-海能Work专家评分H5-终版评审.html`（P07 方案 A 三步式 + 客户内部手写签名）
+  - `prototype/前端原型/COSL-海能Work会议签到H5-终版评审.html`（P10 方案 A 两步式：普通会子会议/阶段会）
 - `轻审批流专题原型-客户基座/`：构建轻审批流专题 2 份离线单文件 HTML（已全面对齐 `@lbtg/sys` `Admin.vue` / `CPage` / `coslBlue.css` 与 `@lbtg-h5/sys` 规范）：
   - `prototype/前端原型/COSL-轻审批流-PC端演示原型.html`（P14–P16）
   - `prototype/前端原型/COSL-轻审批流-海能Work审批H5-演示原型.html`（P17）

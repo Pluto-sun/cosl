@@ -2,8 +2,7 @@ import { listExpertDomains, searchExperts, startOptions, startReview } from './l
 import { handleMeeting, resetMeetings } from './meeting-mock.js'
 import { handleRound, resetRounds } from './round-mock.js'
 import { runTrial, seed, units, validateRule, validateSheet, withThreshold } from './rules.js'
-import { handleSignature, resetSignatures } from './signature-mock.js'
-import { handleAuthRecord, resetAuthRecords } from './auth-record-mock.js'
+import { handleUserSignature, resetUserSignatures } from './user-signature-mock.js'
 import { handleLightApproval, resetStore as resetLightApproval } from '../../轻审批流专题原型-客户基座/src/approval-store.js'
 
 const KEY = 'cosl-owp-final-config-v2'
@@ -23,8 +22,7 @@ export function resetAllDemos() {
   db = seed()
   persist()
   resetRounds()
-  resetSignatures()
-  resetAuthRecords()
+  resetUserSignatures()
   resetMeetings()
   resetLightApproval()
 }
@@ -53,11 +51,8 @@ export async function cAxios(path, method, d = {}) {
   if (path.startsWith('/lightApproval/') || path.startsWith('/lowCode/')) {
     return handleLightApproval(path, method, d)
   }
-  if (path.startsWith('/signatureAuthRecord/')) {
-    return handleAuthRecord(path, method, d)
-  }
-  if (path.startsWith('/signatureTask/') || path.startsWith('/signatureAttempt/')) {
-    return handleSignature(path, method, d)
+  if (path.startsWith('/sys/userSignature') || /^\/reviewInvitation\/\d+\/materials\/\d+\/preview$/.test(path)) {
+    return handleUserSignature(path, method, d)
   }
   if (path === '/reviewRound/launchOptions' && method === 'GET') return startOptions(d, db)
   if (path === '/reviewRound/expertDomains' && method === 'GET') return listExpertDomains()

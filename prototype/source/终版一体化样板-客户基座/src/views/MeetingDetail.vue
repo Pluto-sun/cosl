@@ -25,7 +25,7 @@
       {{checkInStateLabels[checkInStatus.checkInState]}}{{checkInStatus.checkInCloseReason?'（'+closeReasonLabels[checkInStatus.checkInCloseReason]+'）':''}}
      </el-tag>
     </div>
-    <div v-if="detail.type==='NORMAL' && detail.topicId && detail.topicState===1" class="p09-actions">
+    <div v-if="(detail.type==='NORMAL' && detail.topicId && detail.topicState===1) || detail.type==='STAGE'" class="p09-actions">
      <el-button v-if="detail.permissions?.startSession" type="success" size="small" :loading="busy==='START'" :disabled="!!busy" @click="changeSessionState('START')">开始会议</el-button>
      <el-button v-if="detail.permissions?.endSession" type="warning" size="small" :loading="busy==='END'" :disabled="!!busy" @click="changeSessionState('END')">结束会议</el-button>
      <el-button v-if="detail.permissions?.cancelSession" type="danger" size="small" plain :loading="busy==='CANCEL'" :disabled="!!busy" @click="changeSessionState('CANCEL')">取消场次</el-button>
@@ -45,15 +45,15 @@
     </el-descriptions-item>
    </el-descriptions>
 
-   <template v-if="detail.type!=='STAGE' && checkInStatus">
+   <template v-if="checkInStatus">
     <el-divider content-position="left">参会与签到（本场独立维护 · 严禁 Web 代签）</el-divider>
     <div class="p09-checkin-toolbar">
      <div class="p09-checkin-meta">
       <span v-if="checkInStatus.checkInOpenedAt">开启时间：{{checkInStatus.checkInOpenedAt}}</span>
       <span v-else-if="detail.type==='REVIEW'">仅已接受邀请专家具备签到资格</span>
-      <span v-else>参会人员通过海能 Work 模板 1021 卡片直达 P10 H5 完成签到</span>
+      <span v-else>参会人员通过海能 Work 模板 1021 卡片直达 P10 H5（2步式）完成签到</span>
       <span v-if="checkInStatus.checkInClosedAt">· 结束时间：{{checkInStatus.checkInClosedAt}}</span>
-      <span v-if="detail.type==='NORMAL'" class="p09-h5-link">· H5 链接：<code>/owp/meetingCheckIn?source=hnwork&amp;id={{detail.id}}</code></span>
+      <span v-if="detail.type==='NORMAL' || detail.type==='STAGE'" class="p09-h5-link">· H5 链接：<code>/owp/meetingCheckIn?source=hnwork&amp;id={{detail.id}}</code></span>
      </div>
      <div class="p09-actions">
       <el-button v-if="detail.permissions?.manageAttendees" size="small" :disabled="!!busy" @click="openAttendeesModal">维护本场参会人</el-button>
@@ -64,7 +64,7 @@
        {{checkInStatus.remindCooldownSeconds>0?`催签未签人 (${checkInStatus.remindCooldownSeconds}s)`:`催签未签人（${checkInStatus.summary.unsignedCount}）`}}
       </el-button>
       <el-button v-if="checkInStatus.canClose" type="danger" size="small" :loading="busy==='close'" :disabled="!!busy" @click="closeCheckIn">结束签到</el-button>
-      <el-button v-if="detail.type==='NORMAL' && checkInStatus.members?.length" size="small" type="success" plain :disabled="!!busy" @click="openH5Simulator">模拟 P10 H5 签到</el-button>
+      <el-button v-if="(detail.type==='NORMAL' || detail.type==='STAGE') && checkInStatus.members?.length" size="small" type="success" plain :disabled="!!busy" @click="openH5Simulator">模拟 P10 H5 签到</el-button>
       <el-button size="small" :loading="loadingCheckIn" :disabled="!!busy" @click="refreshCheckIn(detail.id)">刷新状态</el-button>
      </div>
     </div>
@@ -156,7 +156,7 @@
    <el-divider content-position="left">会议纪要（本场独立归档）</el-divider>
    <div class="p09-section-line p09-actions" v-if="detail.permissions?.minutes">
     <el-button size="small" type="primary" @click="openFile('minutes')">导入成品纪要</el-button>
-    <span v-if="detail.type==='STAGE'">阶段会仅支持导入与下载成品纪要</span>
+    <span v-if="detail.type==='STAGE'">阶段会支持文本纪要（AI草稿）与成品纪要双重留痕</span>
    </div>
    <el-table :data="detail.minutes || []" border size="small" empty-text="暂无本场纪要版本">
     <el-table-column label="版本" width="62"><template #default="{row}">V{{row.version}}</template></el-table-column>
@@ -326,7 +326,10 @@ const basic = computed(() => {
   if (detail.type === 'NORMAL' && detail.topicId) {
     items.unshift({ label: '所属普通会主题', value: `${detail.topicTitle}（第 ${detail.sessionNo} 次${detail.isExtra === 1 ? ' · 追加场次' : ''}）`, span: 2 })
   }
-  if (detail.type === 'STAGE') items.push({ label: '会议说明', value: '阶段会仅保留结束纪要留痕，不开放签到', span: 2 })
+  if (detail.type === 'STAGE') {
+    items.push({ label: '指定参会角色', value: detail.roleCodes?.length ? detail.roleCodes.join('、') : 'PROJECT_MGR、TECH_LEAD' })
+    items.push({ label: '会议说明', value: '来源业务发起的阶段会，支持海能 1021 签到控台及文本/成品纪要管理' })
+  }
   if (detail.review) {
     items.push(
       { label: '评审轮次', value: '第 ' + detail.review.round + ' 轮 · ' + detail.review.reference },
@@ -341,7 +344,7 @@ watch(() => props.dataId, val => { if (val != null) cDetailRef.value?.getDetail(
 function navigate(id) { emit('setRowSelect', id) }
 
 async function refreshCheckIn(id) {
-  if (!id || detail.type === 'STAGE') return
+  if (!id) return
   loadingCheckIn.value = true
   try { const st = await meetingApi.checkInStatus(id); if (detail.id === id) checkInStatus.value = st }
   catch (err) { if (detail.id === id) ElMessage.error(err.message) }

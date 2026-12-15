@@ -216,30 +216,12 @@ try {
   await run(`btn('取消', dialog('会议详情')).click()`)
   await waitFor(`!dialog('会议详情')`, 'P09 close detail')
 
-  // P13 auth record shots
-  await run(`clickTab('认证记录')`)
-  await waitFor(`!!row('AUTH-1301') && !!row('AUTH-1302')`, 'P13 list')
-  await shot('p13-auth-list')
-  await run(`btn('查看', row('AUTH-1302')).click()`)
-  await waitFor(`!!dialog('实名认证记录详情') && dialog('实名认证记录详情').innerText.includes('JZQ-AUTH-20261216002')`, 'P13 detail')
-  await shot('p13-auth-detail')
-  await run(`btn('取消', dialog('实名认证记录详情')).click()`)
-  await waitFor(`!dialog('实名认证记录详情')`, 'P13 close detail')
-
-  // P11 shots
-  await run(`clickTab('签署记录')`)
-  await waitFor(`!!row('SIGN-1111') && !!row('SIGN-1110')`, 'P11 list')
-  await shot('p11-list')
-  await run(`btn('查看', row('SIGN-1111')).click()`)
-  await waitFor(`!!dialog('签署记录详情') && dialog('签署记录详情').innerText.includes('2 / 3 次')`, 'P11 retry2')
-  await shot('p11-detail-retry2')
-  await run(`btn('取消', dialog('签署记录详情')).click()`)
-  await waitFor(`!dialog('签署记录详情')`, 'P11 close retry2')
-  await run(`btn('查看', row('SIGN-1110')).click()`)
-  await waitFor(`!!dialog('签署记录详情') && dialog('签署记录详情').innerText.includes('3 / 3 次')`, 'P11 retry3')
-  await shot('p11-detail-retry3')
-  await run(`btn('取消', dialog('签署记录详情')).click()`)
-  await waitFor(`!dialog('签署记录详情')`, 'P11 close retry3')
+  // V1.5 STAGE meeting P09 check-in console & minutes shot
+  await run(`btn('查看', row('海上油田绿色解堵技术阶段总结会')).click()`)
+  await waitFor(`!!dialog('会议详情') && dialog('会议详情').innerText.includes('催签未签人') && dialog('会议详情').innerText.includes('文本纪要')`, 'P09 stage detail')
+  await shot('p09-stage-detail')
+  await run(`btn('取消', dialog('会议详情')).click()`)
+  await waitFor(`!dialog('会议详情')`, 'P09 close stage detail')
 
   // M5 V1.4 P14-P16 shots (inside unified PC all-in-one prototype)
   await run(`clickTab('审批模板管理')`)
@@ -273,27 +255,63 @@ try {
   await run(`btn('关闭').click()`)
   await delay(200)
 
-  // 2. H5 Mobile Viewport for P07
+  // 2. H5 Mobile Viewport for P07 (V1.5 Scheme A 3-Step + CUserSignSingle)
   await c('Emulation.setDeviceMetricsOverride', { width: 430, height: 880, deviceScaleFactor: 2, mobile: true })
-  await c('Page.navigate', { url: pathToFileURL(path.join(htmlDir, 'COSL-海能Work专家评分H5-终版评审.html')).href })
-  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('分项评分')`, 'P07 scoring load')
-  await run(`
-    window.setScenario = val => {
-      const sel = document.querySelector('[aria-label="Work演示场景"]');
-      sel.value = val;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-  `)
-  await shot('p07-scoring-sign')
+  const p07Base = pathToFileURL(path.join(htmlDir, 'COSL-海能Work专家评分H5-终版评审.html')).href
 
-  // Invitation scenario
-  await run(`setScenario('invitation')`)
-  await waitFor(`document.body.innerText.includes('接受邀请')`, 'P07 invite')
+  // Step 1: Invite pending + material list
+  await c('Page.navigate', { url: p07Base + '?scene=invite_pending' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('接受邀请')`, 'P07 invite pending')
   await shot('p07-invite')
 
-  // Non-sign complete flow
-  await run(`setScenario('normal_nosign')`)
-  await waitFor(`document.body.innerText.includes('免签模式')`, 'P07 nosign')
+  // Step 1: Invite declined (preview revoked + 您已拒绝参加)
+  await c('Page.navigate', { url: p07Base + '?scene=invite_rejected' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('您已拒绝参加')`, 'P07 invite declined')
+  await shot('p07-invite-declined')
+
+  // Step 2: Check-in ready
+  await c('Page.navigate', { url: p07Base + '?scene=checkin_ready' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('一键签到')`, 'P07 checkin ready')
+  await shot('p07-checkin')
+
+  // Step 3: Scoring form + CUserSignSingle handwritten signature sheet
+  await c('Page.navigate', { url: p07Base + '?scene=scoring_sign' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('分项评分')`, 'P07 scoring load')
+  await shot('p07-scoring-sign')
+  await run(`
+    const inputs = [...document.querySelectorAll('.p07-num input')];
+    inputs[0].value = '28'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+    inputs[1].value = '36'; inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
+    inputs[2].value = '26'; inputs[2].dispatchEvent(new Event('input', { bubbles: true }));
+    const ta = document.querySelector('#p07-opinion');
+    ta.value = '技术路线清晰，实施计划合理，建议同意立项。'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.p07-options input[value="PASS"]').click();
+  `)
+  await delay(120)
+  await run(`document.querySelector('button[type="submit"]').click()`)
+  await waitFor(`!!document.querySelector('.p07-dialog[open]') && document.body.innerText.includes('确认提交评分')`, 'P07 submit modal')
+  await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='确认提交').click()`)
+  await waitFor(`document.body.innerText.includes('刷新 PDF 生成状态')`, 'P07 preparing')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='刷新 PDF 生成状态').click()`)
+  await waitFor(`document.body.innerText.includes('选择手写签名并提交')`, 'P07 ready for sign')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='选择手写签名并提交').click()`)
+  await waitFor(`document.body.innerText.includes('选择个人手写签名（CUserSignSingle）')`, 'P07 handsign sheet')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.includes('新增签名')).click()`)
+  await waitFor(`!!document.querySelector('.p07-canvas')`, 'P07 canvas pad')
+  await shot('p07-handsign-sheet')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='关闭').click()`)
+
+  // Step 3: Signed & archived PDF preview
+  await c('Page.navigate', { url: p07Base + '?scene=signed_done' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('查看已留档评分表')`, 'P07 signed_done')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='查看已留档评分表').click()`)
+  await waitFor(`!!document.querySelector('.p07-dialog[open]') && document.body.innerText.includes('专家手写签名')`, 'P07 pdf preview')
+  await shot('p07-pdf-preview')
+  await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='关闭').click()`)
+
+  // Step 3: Non-sign complete flow
+  await c('Page.navigate', { url: p07Base + '?scene=scoring_nosign' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('免签模式')`, 'P07 nosign')
   await run(`
     const inputs = [...document.querySelectorAll('.p07-num input')];
     inputs[0].value = '28'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
@@ -303,47 +321,27 @@ try {
     ta.value = '技术路线清晰，实施计划合理。'; ta.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.p07-options input[value="PASS"]').click();
   `)
-  await delay(150)
+  await delay(120)
   await run(`document.querySelector('button[type="submit"]').click()`)
-  await waitFor(`document.body.innerText.includes('确认提交评分') && !!document.querySelector('.p07-dialog[open]')`, 'P07 confirm modal')
+  await waitFor(`!!document.querySelector('.p07-dialog[open]') && document.body.innerText.includes('确认提交评分')`, 'P07 nosign confirm')
   await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='确认提交').click()`)
-  await waitFor(`document.body.innerText.includes('刷新 PDF 生成状态')`, 'P07 preparing')
+  await waitFor(`document.body.innerText.includes('刷新 PDF 生成状态')`, 'P07 nosign preparing')
   await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='刷新 PDF 生成状态').click()`)
-  await waitFor(`document.body.innerText.includes('个人PDF已就绪(免签完成)')`, 'P07 nosign done')
+  await waitFor(`document.body.innerText.includes('已完成（免签）')`, 'P07 nosign done')
   await shot('p07-nosign-done')
 
-  // Failed sign preview dialog
-  await run(`setScenario('failed')`)
-  await waitFor(`document.body.innerText.includes('重新发起签署')`, 'P07 failed')
-  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='重新发起签署').click()`)
-  await waitFor(`!!document.querySelector('.p07-dialog[open]') && document.body.innerText.includes('发起签署')`, 'P07 pdf preview')
-  await shot('p07-pdf-preview')
-  await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='关闭').click()`)
-
-  // Unverified expert 2-step Junziqian auth flow shots
-  await run(`setScenario('unverified_sign')`)
-  await waitFor(`document.body.innerText.includes('去实名核验并签字')`, 'P07 unverified')
-  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='去实名核验并签字').click()`)
-  await waitFor(`!!document.querySelector('.p07-dialog[open]') && document.body.innerText.includes('核验认证状态')`, 'P07 auth step1')
-  await shot('p07-auth-step1')
-  await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='核验认证状态').click()`)
-  await waitFor(`document.body.innerText.includes('未检测到有效数字证书') && !!document.querySelector('#p07-auth-mobile')`, 'P07 auth step2')
-  await run(`const m=document.querySelector('#p07-auth-mobile'); m.value='13911112222'; m.dispatchEvent(new Event('input', { bubbles: true }))`)
-  await run(`[...document.querySelectorAll('.p07-dialog button')].find(b => b.textContent.trim()==='发起三要素认证').click()`)
-  await waitFor(`document.body.innerText.includes('已生成君子签三要素认证链接')`, 'P07 auth link generated')
-  await shot('p07-auth-step2')
-
-  // 3. H5 Mobile Viewport for P10 Check-In
+  // 3. H5 Mobile Viewport for P10 Check-In (V1.5 Scheme A 2-Step)
   const checkInBase = pathToFileURL(path.join(htmlDir, 'COSL-海能Work会议签到H5-终版评审.html')).href
-  for (const [st, img] of [
-    ['ready', 'p10-h5-ready'],
-    ['signed', 'p10-h5-signed'],
-    ['invite_blocked', 'p10-h5-invite-blocked'],
-    ['closed', 'p10-h5-closed'],
-    ['not_invited', 'p10-h5-not-invited'],
+  for (const [qs, img] of [
+    ['?type=normal&state=info', 'p10-h5-info'],
+    ['?type=normal&state=ready', 'p10-h5-ready'],
+    ['?type=stage&state=ready', 'p10-h5-stage-ready'],
+    ['?type=normal&state=signed', 'p10-h5-signed'],
+    ['?type=normal&state=closed', 'p10-h5-closed'],
+    ['?type=normal&state=not_invited', 'p10-h5-not-invited'],
   ]) {
-    await c('Page.navigate', { url: checkInBase + '?state=' + st })
-    await waitFor(`document.readyState==="complete" && document.body.innerText.includes('会议签到')`, 'P10 ' + st)
+    await c('Page.navigate', { url: checkInBase + qs })
+    await waitFor(`document.readyState==="complete" && document.body.innerText.includes('会议签到')`, 'P10 ' + qs)
     await shot(img)
   }
 
@@ -361,7 +359,7 @@ try {
   await waitFor(`document.body.innerText.includes('本单已驳回终止')`, 'P17 rejected')
   await shot('p17-h5-rejected')
 
-  console.log('All 47 frontend screenshots captured successfully!')
+  console.log('All V1.5 frontend screenshots captured successfully!')
 } finally {
   socket?.close()
   child.kill()
