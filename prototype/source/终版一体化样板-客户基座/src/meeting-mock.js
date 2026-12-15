@@ -45,12 +45,12 @@ export const closeReasonLabels = {
 }
 
 export const editableTopic = row => row?.rowKind === 'TOPIC' && (row.topicState === 1 || row.state === 'ACTIVE')
-export const editableMeeting = row => row?.type === 'NORMAL' && row?.rowKind !== 'TOPIC' && ['PLANNED', 'RUNNING'].includes(row.state)
+export const editableMeeting = row => (row?.type === 'NORMAL' || row?.type === 'STAGE') && row?.rowKind !== 'TOPIC' && ['PLANNED', 'RUNNING'].includes(row.state)
 export const meetingPersonName = id => meetingPeople.find(p => p.id === Number(id))?.name || '—'
 export const meetingPersonDept = id => meetingPeople.find(p => p.id === Number(id))?.deptName || '工程技术研究院'
 const projectName = id => meetingProjects.find(p => p.id === Number(id))?.name || ''
 
-const KEY = 'cosl-owp-final-meeting-v3'
+const KEY = 'cosl-owp-final-meeting-v4'
 const clone = x => JSON.parse(JSON.stringify(x))
 const idGen = prefix => prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)
 export const mkRequestId = () => idGen('P09')
@@ -62,17 +62,46 @@ const fixtureTime = (row, minutes) =>
 
 let attendanceSeq = 300800000000050
 
-// 保持既有 STAGE / REVIEW 单场样例 100% 不变（ID 802/803/806/808/810 零退化）
+// V1.5：STAGE 阶段会升级为来源业务发起、支持指定角色/参会人、PLANNED->RUNNING->ENDED/CANCELED、P09 签到控台与纪要
 const singleMeetingFixtures = [
-  [802, '海上油田绿色解堵技术阶段总结会', 'STAGE', 'ENDED', 102, 'B-205', '方案论证', [202, 204], '2026-12-17', '陈工'],
-  [803, '耐高温钻井液配方研发立项评审会', 'REVIEW', 'PLANNED', 101, 'A-502', '立项评审', [201, 202, 203, 204, 205, 206], '2026-12-16', '李建国'],
-  [806, '高盐储层防膨剂中试阶段记录会', 'STAGE', 'ENDED', 103, 'C-401', '中试验证', [201, 203], '2026-12-13', '吴磊'],
-  [808, '绿色解堵技术立项评审会', 'REVIEW', 'ENDED', 102, 'A-502', '立项评审', [201, 202, 203], '2026-12-11', '陈工'],
-  [810, '深水半潜平台井控系统方案评审会', 'REVIEW', 'PLANNED', 103, '研发大厦1208', '方案设计评审', [201, 202, 203, 204, 205], '2026-12-09', '李建国'],
+  [802, '海上油田绿色解堵技术阶段总结会', 'STAGE', 'PLANNED', 102, 'B-205', '方案论证', [201, 202, 204], '2026-12-17', '陈工', ['PROJECT_MGR', 'TECH_LEAD']],
+  [803, '耐高温钻井液配方研发立项评审会', 'REVIEW', 'PLANNED', 101, 'A-502', '立项评审', [201, 202, 203, 204, 205, 206], '2026-12-16', '李建国', []],
+  [806, '高盐储层防膨剂中试阶段记录会', 'STAGE', 'ENDED', 103, 'C-401', '中试验证', [201, 203], '2026-12-13', '吴磊', ['PROJECT_MGR', 'QA_LEAD']],
+  [808, '绿色解堵技术立项评审会', 'REVIEW', 'ENDED', 102, 'A-502', '立项评审', [201, 202, 203], '2026-12-11', '陈工', []],
+  [810, '深水半潜平台井控系统方案评审会', 'REVIEW', 'PLANNED', 103, '研发大厦1208', '方案设计评审', [201, 202, 203, 204, 205], '2026-12-09', '李建国', []],
 ]
 
 function buildCheckInSeed(rowId, type, state, attendeeIds, startAt, customSignedCount = null, customOpen = false) {
-  if (type === 'STAGE') return null
+  if (rowId === 802) {
+    // V1.5 阶段会示例：已开启海能 1021 签到（201 已签，202/204 待签）
+    const members = attendeeIds.map((uid, idx) => {
+      const signed = idx === 0
+      return {
+        userId: uid,
+        userName: meetingPersonName(uid),
+        deptName: meetingPersonDept(uid),
+        inviteRole: 2,
+        inviteResponse: null,
+        signed,
+        signedAt: signed ? startAt.slice(0, 11) + '09:04:12' : null,
+        attendanceId: signed ? 300800000000012 : null,
+        latestPushState: 'SUCCESS',
+        latestPushAt: startAt.slice(0, 11) + '08:55:00',
+      }
+    })
+    return {
+      checkInState: 'OPEN',
+      checkInOpenedAt: startAt.slice(0, 11) + '08:55:00',
+      checkInClosedAt: null,
+      checkInCloseReason: null,
+      checkInRemindCount: 0,
+      lastRemindedMs: 0,
+      members,
+      pushLogs: [
+        { batchNo: 'BATCH-802-1', pushType: '发起签到（阶段会 · 海能模板 1021）', pushedAt: startAt.slice(0, 11) + '08:55:00', successCount: attendeeIds.length, failCount: 0, targetNames: attendeeIds.map(meetingPersonName).join('、') },
+      ],
+    }
+  }
   if (rowId === 803) {
     // 4 ACCEPTED (201/202/203 signed, 204 pending sign), 205 PENDING invite, 206 DECLINED invite
     const members = attendeeIds.map((uid, idx) => {
@@ -383,7 +412,7 @@ function seedData() {
   ]
 
   // 3. 阶段会 / 评审会单场记录（100% 保持原单场结构与 ID）
-  const singleRows = singleMeetingFixtures.map(([id, title, type, state, projectId, roomNo, stageName, attendeeIds, day, organizer]) => {
+  const singleRows = singleMeetingFixtures.map(([id, title, type, state, projectId, roomNo, stageName, attendeeIds, day, organizer, roleCodes = []]) => {
     const startAt = day + ' 09:00:00'
     return {
       id,
@@ -399,6 +428,7 @@ function seedData() {
       endAt: day + ' 10:30:00',
       roomNo,
       stageName,
+      roleCodes,
       attendeeIds,
       organizer,
       createDate: day.replace('-12-', '-11-') + 'T08:00:00.000Z',
@@ -502,7 +532,7 @@ const reviewMeta = row =>
         }
 
 function isMemberEligible(row, m) {
-  if (row.type === 'NORMAL') return true
+  if (row.type === 'NORMAL' || row.type === 'STAGE') return true
   if (row.type === 'REVIEW') return m.inviteResponse === 'ACCEPTED'
   return false
 }
@@ -628,8 +658,8 @@ function buildCheckInStatus(row, roundSummary) {
     checkInOpenedAt: ci.checkInOpenedAt,
     checkInClosedAt: ci.checkInClosedAt,
     checkInCloseReason: ci.checkInCloseReason,
-    canOpen: row.type !== 'STAGE' && !closedMeeting && !closedByScoring && ci.checkInState === 'NOT_STARTED',
-    canReopen: row.type !== 'STAGE' && !closedMeeting && !closedByScoring && ci.checkInState === 'CLOSED',
+    canOpen: !closedMeeting && !closedByScoring && ci.checkInState === 'NOT_STARTED',
+    canReopen: !closedMeeting && !closedByScoring && ci.checkInState === 'CLOSED',
     canRemind: !closedMeeting && ci.checkInState === 'OPEN' && unsignedMembers.length > 0 && cooldown === 0,
     canClose: !closedMeeting && ci.checkInState === 'OPEN',
     remindCooldownSeconds: cooldown,
@@ -672,20 +702,21 @@ function permissions(row, record) {
   const review = row.type === 'REVIEW'
   const parentTopic = getParentTopic(row)
   const topicClosed = Boolean(parentTopic && Number(parentTopic.state) !== 1)
-  const readOnly = row.state === 'CANCELED' || row.id === 808 || row.type === 'STAGE' || topicClosed
+  const readOnly = row.state === 'CANCELED' || row.id === 808 || topicClosed
   const summary = review ? reviewSummary(row, record) : null
   const normalActive = row.type === 'NORMAL' && !topicClosed
+  const stageActive = row.type === 'STAGE' && !['ENDED', 'CANCELED'].includes(row.state)
   return {
     notify: review && row.id !== 808 && row.state !== 'CANCELED',
-    checkIn: row.type !== 'STAGE' && !readOnly && (!summary || summary.state === 'READY'),
+    checkIn: !readOnly && (!summary || summary.state === 'READY'),
     minutes: row.state !== 'CANCELED' && row.id !== 808 && !topicClosed,
-    text: row.type !== 'STAGE' && !readOnly,
+    text: !readOnly,
     openScoring: review && row.id !== 808 && row.state !== 'CANCELED',
-    editSession: normalActive && ['PLANNED', 'RUNNING'].includes(row.state),
-    manageAttendees: normalActive && ['PLANNED', 'RUNNING'].includes(row.state),
-    startSession: normalActive && row.state === 'PLANNED',
-    endSession: normalActive && row.state === 'RUNNING',
-    cancelSession: normalActive && row.state !== 'CANCELED',
+    editSession: (normalActive || stageActive) && ['PLANNED', 'RUNNING'].includes(row.state),
+    manageAttendees: (normalActive || stageActive) && ['PLANNED', 'RUNNING'].includes(row.state),
+    startSession: (normalActive || stageActive) && row.state === 'PLANNED',
+    endSession: (normalActive || stageActive) && row.state === 'RUNNING',
+    cancelSession: (normalActive || stageActive) && row.state !== 'CANCELED',
   }
 }
 
@@ -966,7 +997,6 @@ export async function handleMeeting(path, method, d = {}) {
       .filter(r => r.type !== 'NORMAL')
       .map(r => {
         const st = buildCheckInStatus(r)
-        const isStage = r.type === 'STAGE' || !st
         return {
           ...clone(r),
           rowKind: 'MEETING',
@@ -976,9 +1006,9 @@ export async function handleMeeting(path, method, d = {}) {
           progressText: null,
           topicState: null,
           hasExtra: false,
-          checkInState: isStage ? null : st.checkInState,
-          checkInStateCode: isStage ? null : (checkInStateCodes[st.checkInState] || 1),
-          checkInProgressText: isStage ? '—' : `${checkInStateLabels[st.checkInState]} (${st.summary.signedCount}/${st.summary.eligibleTargetCount})`,
+          checkInState: st ? st.checkInState : null,
+          checkInStateCode: st ? (checkInStateCodes[st.checkInState] || 1) : null,
+          checkInProgressText: st ? `${checkInStateLabels[st.checkInState]} (${st.summary.signedCount}/${st.summary.eligibleTargetCount})` : '—',
         }
       })
 
@@ -1102,6 +1132,44 @@ export async function handleMeeting(path, method, d = {}) {
     return clone(record)
   }
 
+  // 2.5 Stage Meeting Create from Source Business (POST /meeting/stageRecord) - V1.5
+  if (path === '/meeting/stageRecord' && method === 'POST') {
+    const title = String(d.title || '').trim()
+    if (!title || !d.startAt || !d.endAt || !d.bizType || !d.stageCode) {
+      throw new Error('发起阶段会缺少必填参数（bizType/stageCode/title/startAt/endAt）')
+    }
+    const id = Math.max(820, ...store.rows.map(r => r.id)) + 1
+    const roleMap = { PROJECT_MGR: [201], TECH_LEAD: [202, 203], QA_LEAD: [204] }
+    const expanded = (d.roleCodes || []).flatMap(code => roleMap[code] || [])
+    const attendeeIds = [...new Set([...expanded, ...(d.attendeeUserIds || []).map(Number)])].filter(Boolean)
+    const finalAttendees = attendeeIds.length ? attendeeIds : [201, 202]
+    const record = {
+      id,
+      topicId: null,
+      sessionNo: null,
+      isExtra: 0,
+      title,
+      type: 'STAGE',
+      state: 'PLANNED',
+      projectId: d.bizId ? Number(d.bizId) : 101,
+      projectName: d.bizTitle || projectName(d.bizId) || '来源业务项目',
+      stageName: d.stageName || d.stageCode,
+      roleCodes: d.roleCodes || [],
+      startAt: d.startAt,
+      endAt: d.endAt,
+      roomNo: d.roomNo || '',
+      attendeeIds: finalAttendees,
+      organizer: '李建国',
+      createDate: new Date().toISOString(),
+      version: 1,
+      checkIn: buildCheckInSeed(id, 'STAGE', 'PLANNED', finalAttendees, d.startAt),
+      p09: initialP09(),
+    }
+    store.rows.unshift(record)
+    persist()
+    return clone({ meetingId: id, state: 'PLANNED', attendeeCount: finalAttendees.length, version: 1 })
+  }
+
   // =========================================================================
   // 3. P10 H5 Meeting Check-In endpoints (/meetingCheckIn/{meetingId}[/submit])
   // =========================================================================
@@ -1109,7 +1177,7 @@ export async function handleMeeting(path, method, d = {}) {
   if (h5Match) {
     const row = store.rows.find(r => r.id === Number(h5Match[1]))
     if (!row) throw new Error('会议记录不存在')
-    if (row.type === 'STAGE' || !row.checkIn) throw new Error('阶段会不支持会议签到')
+    if (!row.checkIn) throw new Error('该会议未初始化签到通道')
     const uid = Number(d.userId || 204)
     const ci = row.checkIn
     const member = ci.members.find(m => m.userId === uid)
@@ -1450,7 +1518,7 @@ export async function handleMeeting(path, method, d = {}) {
   }
 
   if (suffix === 'state' && method === 'POST') {
-    requirePerm(row.type === 'NORMAL', '评审会/阶段会不支持在此手动变更状态')
+    requirePerm(row.type === 'NORMAL' || row.type === 'STAGE', '评审会不支持在此手动变更状态')
     requirePerm(!parentTopic || Number(parentTopic.state) === 1, '所属普通会议主题已结束或已取消，禁止变更子会议状态')
     if (d.action === 'START' && row.state === 'PLANNED') {
       row.state = 'RUNNING'
@@ -1483,12 +1551,10 @@ export async function handleMeeting(path, method, d = {}) {
   }
 
   if (suffix === 'checkIn/status' && method === 'GET') {
-    requirePerm(row.type !== 'STAGE', '阶段会仅保留只读留痕，不支持会议签到')
     return clone(buildCheckInStatus(row, summary))
   }
 
   if (suffix === 'checkIn/open' && method === 'POST') {
-    requirePerm(row.type !== 'STAGE', '阶段会不支持发起签到')
     requirePerm(!parentTopic || Number(parentTopic.state) === 1, '所属普通会议主题已结束或已取消，不可发起签到')
     requirePerm(!['ENDED', 'CANCELED'].includes(row.state), '已结束或已取消会议不可发起签到')
     requirePerm(!summary || summary.state === 'READY', '当前评审轮次已开评，签到已永久关闭不可重开')

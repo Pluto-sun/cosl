@@ -1,7 +1,7 @@
 # COSL 业务协同管理 · OWP 前后端联调与页面生成映射清单
 
 > **文档编号**：07（配套 `01-前端开发设计评审.md`、`02-后端开发设计评审.md`、`03-数据库建表与回滚脚本.sql`、`06-目标环境核查表.md`、`openapi-3.0.json`）  
-> **编制日期**：2026-12-11（**V1.4-Baseline 轻审批绑定客户零代码表单及 90 Paths OpenAPI 100% 对齐版**；继承 V1.3 普通会议主题与子会议扩展及 15 组字典对齐）  
+> **编制日期**：2026-12-15（**V1.5-Baseline 取消第三方签章与三类会议 H5 分步改造版 · 79 Paths / 84 Ops / 13 组字典 100% 对齐**；继承 V1.4 轻审批绑定客户零代码表单与 V1.3 普通会议主题与子会议扩展）  
 > **核查依据（只读客户参考源码）**：`cosl-oc-ui-sys-develop`（`@lbtg/sys`）、`cosl-oc-h5-sys-develop`（`@lbtg-h5/sys`）、`cosl-oc-h5-owp-develop`（`@lbtg-h5/owp`）及 `cosl-oc-sys`
 
 ---
@@ -20,13 +20,11 @@
 | **P04** | 评审规则管理与试算 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ReviewRulePage.vue` + `RuleGroupsEditor.vue` + `RuleTrialDialog.vue` | **`/genCode` 生成列表/详情骨架** + 手写两级 AND/OR 条件组、暂缓优先开关与试算弹窗 | `CPage`、`CDetail`、`CDictText` | `reviewRuleApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` / `TRIAL` | `meta: { resourceId, menuId, title: '评审规则管理' }` |
 | **P05** | 发起评审会弹窗 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ReviewLaunchDialog.vue` | **手写业务组件**（嵌入来源业务详情等待节点，不设独立菜单） | `el-dialog`、`el-date-picker`、`CDictText` | `reviewRoundApi`：`LAUNCH`（随来源业务等待节点权限） | 弹窗组件无独立左侧菜单，透传来源页 `resourceId`/`menuId` |
 | **P06** | 统一评审查询与轮次详情 | M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/review/ReviewRoundPage.vue` + `ReviewRoundDetail.vue` | **`/genCode` 生成列表骨架** + 手写历史轮次切换、结论前隐藏分数、更正审批与 CSV 导出 | `CPage`、`CDetail`、`CDictText`、`cAxiosDownload` | `reviewRoundApi`：`VIEW` / `REMIND` / `CANCEL` / `CORRECT_DECIDE` / `EXPORT` | `meta: { resourceId, menuId, title: '统一评审查询' }` |
-| **P07** | 专家评分与签章 H5 | M2/M4 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/review/WorkScorePage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式一：白底 `CHeader` + `Vant 4` + 底部 Sheet） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` + `Vant 4` + 独立 PDF 预览封装 | 服务端按 JWT 本人 `invitationId` / `taskId` 强校验，无后台菜单按钮权限 | 深链：`/owp/reviewWorkTask?source=hnwork&taskId={id}` 或 `/owp/reviewInvitation?source=hnwork&id={id}` |
-| **P08** | 会议管理列表与普通会主题维护 | M3 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/meeting/MeetingPage.vue` + `MeetingInsert.vue` + `MeetingUpdate.vue` + `SessionFormDialog.vue` | **`/genCode` 生成列表/新增/编辑骨架** + 扩展普通会主题主行（`rowKind=TOPIC` / 进度 `plannedCount/actualCount`）与阶段会/评审会单场行隔离 | `CPage`、`CInsert`、`CUpdate`、`CDictText` | `meetingApi` + `meetingTopicApi`：`VIEW` / `TOPIC_INSERT` / `TOPIC_UPDATE` / `TOPIC_STATE` / `SESSION_ADD` | `meta: { resourceId, menuId, title: '会议管理' }`；消费 `MeetingPageVo` 扩展字段及 `checkInState` |
-| **P09** | 普通会主题详情、子会议工作台与评审会开评弹窗 | M3/M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/meeting/MeetingTopicDetail.vue` + `MeetingDetail.vue` | **`CDetail` 骨架** + 手写主题 KPI/子会议清单/无原因追加/手动结束主题、面包屑下钻子会议单场工作台、自建签到与防竞态开评弹窗 | `CDetail`、`CFileUploader`、`CDictText`、`cAxiosDownload` | `meetingTopicApi` + `meetingApi` + `reviewRoundApi`：`SESSION_ADD` / `TOPIC_APPEND` / `TOPIC_STATE` / `CHECKIN_MANAGE` / `OPEN_SCORING` / `MINUTES_MANAGE` | 复用 P08 路由上下文（普通会支持主题 ↔ 子会议两级下钻；评审/阶段会保持 `CDetail` 上一条/下一条） |
-| **P10** | 会议签到 H5 | M3 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/meeting/MeetingCheckInPage.vue` | **手写移动端单页**（对齐 `@lbtg-h5/sys` 范式二：弧形渐变顶区 + 悬浮白卡 + 五态拦截） | `@lbtg-h5/sys` `Layout` + `Vant 4` + `useScan`（如后续扩展现场码） | 服务端按 JWT 解析 `sys_user.id` 幂等落库，请求体禁传 `userId` | 深链：`/owp/meetingCheckIn?source=hnwork&id={meetingId}` |
-| **P11** | 签署记录与补归档运维 | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignatureTaskPage.vue` + `SignatureTaskDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 手写 `UNKNOWN` 查单、3 次自动重试失败门槛补归档 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText`、`cAxiosDownload` | `signatureTaskApi`：`VIEW` / `QUERY_RESULT` / `RETRY_ARCHIVE`（独立运维权限） / `DOWNLOAD` | `meta: { resourceId, menuId, title: '签署记录' }` |
+| **P07** | 专家评审三步式 H5（邀请→签到→评分与手写签名） | M2 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/review/WorkScorePage.vue` | **手写移动端三步向导页**（方案 A 顶部 `van-steps`：`1.确认邀请 → 2.会议签到 → 3.评分签名`；对齐 `@lbtg-h5/sys` 范式一 + 材料预览测试接口 + 拒邀收回预览权 + `CUserSignSingle` 手写签名） | `@lbtg-h5/sys` `Layout` / `CHeader` / `CGroupTitle` / **`CUserSignSingle`（或 `CUserSign`）** + `Vant 4` `van-steps` / `van-popup` + 客户 `/sys/userSignature` + 独立 PDF 预览封装 | 服务端按 JWT 本人 `invitationId` / `taskId` 强校验；拒邀后立即收回材料预览权 | 深链：`/owp/reviewWorkTask?source=hnwork&taskId={id}` 或 `/owp/reviewInvitation?source=hnwork&id={id}` |
+| **P08** | 会议管理列表与普通会主题维护 | M3 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/meeting/MeetingPage.vue` + `MeetingInsert.vue` + `MeetingUpdate.vue` + `SessionFormDialog.vue` | **`/genCode` 生成列表/新增/编辑骨架** + 扩展普通会主题主行（`rowKind=TOPIC` / 进度 `plannedCount/actualCount`）与阶段会（支持签到状态展示）/评审会单场行隔离 | `CPage`、`CInsert`、`CUpdate`、`CDictText` | `meetingApi` + `meetingTopicApi`：`VIEW` / `TOPIC_INSERT` / `TOPIC_UPDATE` / `TOPIC_STATE` / `SESSION_ADD` | `meta: { resourceId, menuId, title: '会议管理' }`；消费 `MeetingPageVo` 扩展字段及 `checkInState`（含阶段会） |
+| **P09** | 普通会主题详情、子会议工作台、阶段会/评审会详情 | M3/M2 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/meeting/MeetingTopicDetail.vue` + `MeetingDetail.vue` | **`CDetail` 骨架** + 手写主题 KPI/子会议清单/无原因追加/手动结束主题、面包屑下钻子会议单场工作台、阶段会参会人/角色维护与签到纪要、评审会防竞态开评弹窗 | `CDetail`、`CFileUploader`、`CDictText`、`cAxiosDownload` | `meetingTopicApi` + `meetingApi` + `reviewRoundApi`：`SESSION_ADD` / `TOPIC_APPEND` / `TOPIC_STATE` / `CHECKIN_MANAGE` / `OPEN_SCORING` / `MINUTES_MANAGE` | 复用 P08 路由上下文（普通会支持主题 ↔ 子会议两级下钻；阶段会/评审会保持 `CDetail` 上一条/下一条） |
+| **P10** | 普通会/阶段会两步式会议签到 H5 | M3 | H5 | `cosl-oc-h5-owp-develop/src/views/owp/meeting/MeetingCheckInPage.vue` | **手写移动端两步向导页**（方案 A 顶部 `van-steps`：`1.会议信息 → 2.会议签到`，无邀请确认与打分；对齐 `@lbtg-h5/sys` 范式二） | `@lbtg-h5/sys` `Layout` + `Vant 4` `van-steps` + `useScan`（如后续扩展现场码） | 服务端按 JWT 解析 `sys_user.id` 幂等落库，请求体禁传 `userId`；非名单脱敏拦截 | 深链：`/owp/meetingCheckIn?source=hnwork&id={meetingId}`（服务普通会子会议与阶段会） |
 | **P12** | 测试立项宿主（QA-01） | QA | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/qa/QaProjectDemoPage.vue` | **手写测试沙箱页**（仅 `dev/test/qa` Profile 挂载，不入生产菜单） | `CPage` + `ReviewLaunchDialog` | 仅测试菜单开放 | 生产构建/菜单配置剔除 |
-| **P13** | 实名认证记录（脱敏只读） | M4 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/signature/SignAuthRecordPage.vue` + `SignAuthRecordDetail.vue` | **`/genCode` 生成只读列表/详情骨架** + 禁用新增/编辑/删除 + 扩展【刷新认证状态】 | `CPage`（`:enable-insert="false"`）、`CDetail`、`CDictText` | `signatureAuthRecordApi`：`VIEW` / `SYNC_STATUS`（严禁代发权限） | `meta: { resourceId, menuId, title: '认证记录' }`；分页容器 `PageSignAuthRecord` |
 | **P14** | 轻审批模板管理与 3 步设计器 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/TemplateManagePage.vue` + `TemplateDesigner.vue` + `LowCodeFormBinder.vue` + `FlowTreeDesigner.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架**；3 步全屏设计器（**拉取绑定客户零代码平台已发布表单 `formId` + 只读结构预览**；仿钉钉纵向流程树，审批人仅支持「指定角色写 `roleCode`」与「指定人员」、条件分支仅限必填金额/单选且支持删除节点 + BPMN 编译预览）**手写自研**（**已取消自建拖拽表单设计器，不再强依赖 `vuedraggable`**） | `CPage`、`CDictText`、`sys_user` / `sys_org` 选择器 + 客户零代码表单元数据适配接口 | `lightApprovalTemplateApi`：`VIEW` / `INSERT` / `UPDATE` / `PUBLISH` / `DISABLE` | `meta: { resourceId, menuId, title: '审批模板管理' }` |
 | **P15** | 发起轻审批 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/LaunchApprovalPage.vue` + `DynamicFormDialog.vue` | **手写动态表单渲染器**（按可见范围分组展示模板 + 按零代码表单 JSON 动态渲染 + 实时匹配审批路径预览 + **两步提交：先调零代码保存得 `formDataId`，再绑定发起流程**） | `CFileUploader`（附件控件）、`sys_user` / `sys_org` 选择器、`el-dialog` + 客户零代码表单数据保存接口 | `lightApprovalInstanceApi`：`LAUNCH`（叠加模板 `visibilityScope` 服务端过滤） | `meta: { resourceId, menuId, title: '发起审批' }` |
 | **P16** | 轻审批中心与审批抽屉 | M5 | PC | `cosl-oc-owp-ui/src/views/cosl-oc-owp/lightApproval/ApprovalCenterPage.vue` + `ApprovalDetailDrawer.vue` | **列表页由 `/genCode` 生成 `CPage` 骨架** + 手写四视图 Tab（`TODO/DONE/CC/INITIATED`）、按 `formId + formDataId` 动态只读渲染表单抽屉、进度轴与按 `sourceFormDataId` 回填复制重提 | `CPage`、`CDictText`、`el-drawer`、`el-descriptions` | `lightApprovalInstanceApi`：`VIEW` + 后端详情 `permissions { canApprove, canReject, canWithdraw, canCopyReinitiate }` | `meta: { resourceId, menuId, title: '审批中心' }` |
@@ -34,10 +32,10 @@
 
 ---
 
-## 二、15 组业务字典（`useDictionary` / `CDictText`）映射清单
+## 二、13 组业务字典（`useDictionary` / `CDictText`）映射清单
 
 > 对齐 `03-数据库建表与回滚脚本.sql` 第七节初始化 SQL 草案与 `cosl-oc-ui-sys-develop/src/composables/useDictionary.js`、`CDictText.vue` 机制。  
-> **对齐状态**：已与 `03-数据库建表与回滚脚本.sql` 第七节全部 15 组字典（含 V1.3 新增第 15 组 `owp_meeting_topic_state` 及 `owp_review_round_state`、`owp_sign_auth_state` 完整 1..5 枚举）及 `openapi-3.0.json` 100% 对齐，可直接作为前端模块字典注册与联调验收基线。
+> **对齐状态**：已与 V1.5 `03-数据库建表与回滚脚本.sql`（共 31 张表、13 组字典：已移除原 3 组君子签字典 `owp_signature_state`/`owp_archive_state`/`owp_sign_auth_state`，新增第 8 组 `owp_score_file_sign_state`）及 `openapi-3.0.json`（79 paths / 84 ops）100% 对齐。
 
 | 序号 | `sys_dict_type.code` | 字典名称 | 适用页面 | 真实枚举值（`TINYINT` 编码 -> 枚举名 -> 展示名称） | 备注 / 对齐状态 |
 |---|---|---|---|---|---|
@@ -47,15 +45,13 @@
 | 4 | `owp_review_conclusion` | OWP-评审结论 | P04 / P06 / P07 | `1` PASS（通过）、`2` FAIL（不通过）、`3` DEFER（暂缓） | 与 DDL/OpenAPI 一致 |
 | 5 | `owp_meeting_type` | OWP-会议类型 | P08 / P09 / P10 | `1` NORMAL（普通会议）、`2` STAGE（阶段会）、`3` REVIEW（评审会） | 与 DDL/OpenAPI 一致 |
 | 6 | `owp_meeting_state` | OWP-会议状态 | P08 / P09 / P10 | `1` PLANNED（待开始/未开始）、`2` RUNNING（进行中）、`3` ENDED（已结束）、`4` CANCELED（已取消） | 与 DDL/OpenAPI 一致 |
-| 7 | `owp_meeting_checkin_state` | OWP-会议签到窗口状态 | P08 / P09 / P10 | `1` NOT_OPEN（未开启）、`2` OPEN（签到中）、`3` CLOSED（已结束）；**阶段会 `STAGE` 为 `null`（前端显示 `—`）** | 与 OpenAPI `MeetingPageVo.checkInState` 一致（C-04） |
-| 8 | `owp_signature_state` | OWP-电子签署状态 | P07 / P11 | `1` IN_PROGRESS（处理中）、`2` UNKNOWN（待确认）、`3` SIGN_FAILED（签署失败）、`4` SIGN_SUCCESS（已核验签署）、`5` VOID（已失效） | 与 DDL/OpenAPI 一致 |
-| 9 | `owp_archive_state` | OWP-签后归档状态 | P07 / P11 | `1` QUEUED（待归档）、`2` ARCHIVING/RETRYING（归档中/自动重试中）、`3` NEED_SUPPORT（待运维补归档，需连续 3 次失败）、`4` COMPLETED（已归档）、`5` VOID（已失效） | 与 DDL/OpenAPI 一致 |
-| 10 | `owp_sign_auth_state` | OWP-实名认证状态 | P07 / P13 | `1` PENDING（待认证）、`2` AUTHENTICATING（认证中）、`3` PASSED（认证通过）、`4` FAILED（认证不通过）、`5` EXPIRED（链接或证书已过期） | 已与 `03` 字典 SQL 及 OpenAPI 100% 对齐 |
-| 11 | `owp_light_approval_category` | OWP-轻审批模板分类 | P14 / P15 | `1` 物资与采购、`2` 行政与用印、`3` 费用与差旅、`4` 综合请示 | 与 DDL/OpenAPI 一致 |
-| 12 | `owp_light_approval_tpl_state` | OWP-轻审批模板状态 | P14 | `1` DRAFT（草稿）、`2` PUBLISHED（已发布）、`3` DISABLED（已停用）；版本表另含 `4` SUPERSEDED（历史版本） | 与 DDL/OpenAPI 一致 |
-| 13 | `owp_light_approval_inst_state` | OWP-轻审批单状态 | P16 / P17 | `1` IN_PROGRESS（审批中）、`2` APPROVED（已通过）、`3` REJECTED（已驳回）、`4` WITHDRAWN（已撤回） | 与 OpenAPI/DDL 定稿枚举一致 |
-| 14 | `owp_light_approval_task_action` | OWP-轻审批任务动作 | P16 / P17 | `1` PENDING（待审批）、`2` APPROVED（已同意）、`3` REJECTED（已驳回）、`4` CANCELED（已取消） | 与 OpenAPI/DDL 定稿枚举一致 |
-| 15 | `owp_meeting_topic_state` | OWP-普通会议主题状态 | P08 / P09 | `1` ACTIVE（进行中）、`2` ENDED（已结束）、`3` CANCELLED（已取消） | **V1.3 新增**，与 `sys_meeting_topic.state` 及 OpenAPI 100% 对齐 |
+| 7 | `owp_meeting_checkin_state` | OWP-会议签到窗口状态 | P08 / P09 / P10 | `1` NOT_OPEN（未开启）、`2` OPEN（签到中）、`3` CLOSED（已结束）；V1.5 阶段会 `STAGE` 同步启用签到状态 | 与 OpenAPI `MeetingPageVo.checkInState` 一致（C-04） |
+| 8 | `owp_score_file_sign_state` | OWP-个人评分表手写签名合成状态 | P06 / P07 | `1` PENDING_SIGN（待选签名）、`2` EMBEDDING（后台嵌入合成中）、`3` ARCHIVED（已嵌入留档）、`4` VOID（已失效） | **V1.5 新增**（替换原 3 组君子签字典） |
+| 9 | `owp_light_approval_category` | OWP-轻审批模板分类 | P14 / P15 | `1` 物资与采购、`2` 行政与用印、`3` 费用与差旅、`4` 综合请示 | 与 DDL/OpenAPI 一致 |
+| 10 | `owp_light_approval_tpl_state` | OWP-轻审批模板状态 | P14 | `1` DRAFT（草稿）、`2` PUBLISHED（已发布）、`3` DISABLED（已停用）；版本表另含 `4` SUPERSEDED（历史版本） | 与 DDL/OpenAPI 一致 |
+| 11 | `owp_light_approval_inst_state` | OWP-轻审批单状态 | P16 / P17 | `1` IN_PROGRESS（审批中）、`2` APPROVED（已通过）、`3` REJECTED（已驳回）、`4` WITHDRAWN（已撤回） | 与 OpenAPI/DDL 定稿枚举一致 |
+| 12 | `owp_light_approval_task_action` | OWP-轻审批任务动作 | P16 / P17 | `1` PENDING（待审批）、`2` APPROVED（已同意）、`3` REJECTED（已驳回）、`4` CANCELED（已取消） | 与 OpenAPI/DDL 定稿枚举一致 |
+| 13 | `owp_meeting_topic_state` | OWP-普通会议主题状态 | P08 / P09 | `1` ACTIVE（进行中）、`2` ENDED（已结束）、`3` CANCELLED（已取消） | 与 `sys_meeting_topic.state` 及 OpenAPI 100% 对齐 |
 
 ### 模块字典注册与 `CDictText` 复用范式
 
@@ -72,9 +68,7 @@ registerModuleDictGetters('owp', {
   getOwpMeetingType: 'owp_meeting_type',
   getOwpMeetingState: 'owp_meeting_state',
   getOwpCheckInState: 'owp_meeting_checkin_state',
-  getOwpSignatureState: 'owp_signature_state',
-  getOwpArchiveState: 'owp_archive_state',
-  getOwpSignAuthState: 'owp_sign_auth_state',
+  getOwpScoreFileSignState: 'owp_score_file_sign_state',
   getOwpLaCategory: 'owp_light_approval_category',
   getOwpLaTplState: 'owp_light_approval_tpl_state',
   getOwpLaInstState: 'owp_light_approval_inst_state',
@@ -170,7 +164,7 @@ export async function fetchProtectedPdfBlob(url, { getToken, resourceId, menuId 
 |---|---|---|
 | **认证与数据范围头** | `Authorization: Bearer <token>`、`resourceId`、`menuId`（由 `axios.js` 从 `router.currentRoute.value.meta` 自动注入） | 所有 OWP 路由在 `sys_menu` 必须补齐 `resourceId`/`menuId`；H5 深链页需确认静默登录后再发起业务请求 |
 | **HTTP 方法覆盖与网关前缀（C-03）** | `axios.js` 将所有非 `GET/POST` 请求（`PUT`、`DELETE`）自动转为 `POST` 并附带 `X-HTTP-Method-Override: PUT\|DELETE`，由后端 `HttpMethodOverrideFilter` 还原；**已定案：生产网关统一挂载 `/api` 前缀** | OWP `owpApi.js` 直接按 OpenAPI 语义调用 `cAxios(url, 'PUT', data)` 即可，无需手工改写；后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` 通过 `baseURL: '/api'` 统一注入 |
-| **成功响应与 `PageC`（C-02）** | 成功直接返回 VO / 数组 / `PageC`，**不套外层 `{ code, data }` 包装**；分页体统一为 `{ pageNum, total, results }` | 所有列表消费 `res.pageNum / res.total / res.results`；P13 认证记录分页模型命名严格对齐 `PageSignAuthRecord`（行对象 `SignAuthRecordPageVo`） |
+| **成功响应与 `PageC`（C-02）** | 成功直接返回 VO / 数组 / `PageC`，**不套外层 `{ code, data }` 包装**；分页体统一为 `{ pageNum, total, results }` | 所有列表消费 `res.pageNum / res.total / res.results` |
 | **失败响应 `RestErrorVo`（C-01）** | `RestExceptionHandler` 输出 `{ code, message, errors }`（清理历史 `status` 字段）；**注意**：部分 HTTP `400` 参数校验异常在客户基座中仍可能写入 body `code: 500` | OWP 前端禁止把 `res.data.code === 400` 作为唯一判断依据，须以 `error.response.status` 区分 HTTP 状态，并优先展示 `errors.join('\n') || message` |
 | **附件上传（`CFileUploader`）** | `POST /fileServer/upload`（multipart：`file`、`fileType=3`、`fileName`）返回 `{ id, url }` | P09 成品纪要、P15 轻审批附件控件统一复用 `CFileUploader` / `cAxiosForm`，仅将返回的 `attachmentId` 提交业务接口由服务端校验 `is_deleted=0` 与归属 |
 | **幂等与乐观锁** | 写操作防重 `requestId`（UUID）；并发编辑/状态流转带 `version` / `revisionLock` | 前端提交中置按钮 `loading` + `disabled`，每次点击生成新 `requestId`；老内核浏览器需提供 `crypto.randomUUID` polyfill |
@@ -231,9 +225,9 @@ const owpChildRoutes = [
 | **表单结构与数据存储** | 模板存 `formSchema`，实例冻结 `formSchemaSnapshot` + `formData` | **零快照原则**：因零代码平台已锁定关联流程的表单不可修改，模板仅存 `formId`（+ 展示名 `formName`），实例仅存流程状态与 `formId + formDataId` | P15 提交前先调客户零代码平台持久化接口获取 `formDataId`，失败即阻断，严禁产生孤立实例；P16/P17 实时按 `formId + formDataId` 回显 |
 | **条件分支与节点删除** | 引用数字/单选/部门字段；仅 `branches.length > 2` 可删单分支 | 严格仅允许 **`conditionEligible === true`（必填金额/单选）** 字段；**支持单分支删除（`<2` 支自动拆路由）与整个 `ROUTE` 条件节点直接删除并无损重连下游主干** | `FlowTreeNode.vue` + `FlowTreeDesigner.vue` 双原型同源实现并通过 Headless E2E 验证 |
 
-### 5.2 M5 轻审批流（P14–P17）前端消费接口契约（已与 V1.4 终版 `openapi-3.0.json` 90 paths / 95 ops 100% 对齐）
+### 5.2 M5 轻审批流（P14–P17）前端消费接口契约（已与 V1.5 终版 `openapi-3.0.json` 79 paths / 84 ops 100% 对齐）
 
-以下 **18 个 `/lightApproval/*` 接口**（含 V1.4 新增 2 个零代码表单适配接口）及客户零代码平台外部数据保存链路，已与架构定稿 `openapi-3.0.json`（90 paths / 95 ops）及 `03-数据库建表与回滚脚本.sql`（`form_id` / `form_data_id` / `uk_la_inst_form_data`）逐一核验无差异（生产网关统一挂载 `/api` 前缀，后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入）：
+以下 **18 个 `/lightApproval/*` 接口**（含 V1.4 新增 2 个零代码表单适配接口）及客户零代码平台外部数据保存链路，已与架构定稿 `openapi-3.0.json`（V1.5 共 79 paths / 84 ops）及 `03-数据库建表与回滚脚本.sql`（`form_id` / `form_data_id` / `uk_la_inst_form_data`）逐一核验无差异（生产网关统一挂载 `/api` 前缀，后端 Controller 与 OpenAPI 不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入）：
 
 | 归属页面 | 方法与路径 | 用途 | 关键入参 / Query | 关键出参模型与字段 |
 |---|---|---|---|---|
@@ -262,7 +256,7 @@ const owpChildRoutes = [
 
 ## 六、M3 普通会议主题与子会议（P08 / P09）前端消费接口契约（V1.3 定稿对齐）
 
-以下 6 个 `/meetingTopic*` 接口及 `MeetingPageVo` 扩展字段已与架构定稿 `openapi-3.0.json`（V1.4 共 90 条路径）及 `03-数据库建表与回滚脚本.sql`（`sys_meeting_topic` + 第 15 组字典 `owp_meeting_topic_state`）100% 核验对齐（后端不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；子会议参会人/签到/纪要 100% 复用 `/meeting/{meetingId}/*`）：
+以下 6 个 `/meetingTopic*` 接口、阶段会发起接口及 `MeetingPageVo` 扩展字段已与架构定稿 `openapi-3.0.json`（V1.5 共 79 paths / 84 ops）及 `03-数据库建表与回滚脚本.sql`（31 张表 + 13 组字典，含 `sys_meeting_topic` 与 `owp_meeting_topic_state`）100% 核验对齐（后端不硬编码 `/api`，由前端 `axios.js` `baseURL: '/api'` 统一注入；子会议与阶段会参会人/签到/纪要 100% 复用 `/meeting/{meetingId}/*`）：
 
 | 归属页面 | 方法与路径 | 用途 | 关键入参 / Query | 关键出参模型与字段 |
 |---|---|---|---|---|
@@ -275,3 +269,24 @@ const owpChildRoutes = [
 | **P08/P09** | `POST /meetingTopic/{topicId}/state` | 手动结束或取消主题（不自动结束） | `{ targetState(2-ENDED\|3-CANCELLED), cancelReason?, forceCloseActiveSessions?, version, requestId }` | `{ topicId, state, endedAt, closedSessionCount, version }` |
 
 > **联调补充核对项（子会议开始动作）**：当前定稿 `POST /meeting/{meetingId}/state`（`MeetingStateDto.action`）已定义 `END` / `CANCEL`；对于新创建的 `1-PLANNED` 普通会子会议如何进入 `2-RUNNING`（驱动 `actualCount + 1`），前端原型已同时兼容显式触发 `action: "START"` 与到达开始时间/开启签到联动，联调阶段请后端确认是否将 `START` 正式加入 `MeetingStateDto.action` 枚举或由服务端定时/开启签到自动置为 `RUNNING`。
+
+---
+
+## 七、V1.5 新增：P07 内部手写签名组件复用（`CUserSignSingle` / `/sys/userSignature`）、材料预览与阶段会契约映射
+
+### 7.1 客户内部手写签名组件与 API 核查对齐（只读核查 `cosl-oc-ui-sys-develop` & `cosl-oc-h5-sys-develop`）
+
+| 复用对象 | 客户源码位置（只读参考） | 核心 Props / Events / 方法 | P07 Step 3 接入说明 |
+|---|---|---|---|
+| **`sysUserSignature` API** | `src/api/cosl-oc-sys/userSignature/sysUserSignature.js` | `list(data)` (`GET /sys/userSignature`)、`insert(data)` (`POST /sys/userSignature`)、`updateSysIsDefaultSignature(id, code)`、`delete(ids)` | P07 必签模式加载当前专家个人签名库（`orderBys: 'createDate descending', userId`），现场新增手写签名后调 `insert` 保存透明 PNG Base64 并自动选中 |
+| **`CUserSignSingle.vue` / `CUserSign.vue`** | `cosl-oc-h5-sys-develop/src/components/CUserSignSingle.vue`、`CUserSign.vue`、`src/views/user/signature.vue` | Props：`isSelectMode: Boolean`、`userId: String\|Number`、`readOnly: Boolean`；Events：`@select(selectedSignature)`、`@change(base64)`；H5 端 `views/user/signature.vue` 提供 Vant4 底部 `van-popup` + Canvas 手写画板 | P07 Step 3 预览未签 PDF 后弹出手写签名选择/新增 Sheet，支持勾选已有签名或 Canvas 现场书写保存；选中后调用 `POST /reviewWorkTask/{taskId}/sign` 提交嵌入 PDF 留档 |
+
+### 7.2 V1.5 新增与修订核心接口契约（已与 `openapi-3.0.json` 79 paths / 84 ops 100% 对齐）
+
+| 归属页面 | 方法与路径 | 用途 | 关键入参 | 关键出参 |
+|---|---|---|---|---|
+| **P07 Step 1** | `GET /reviewInvitation/{invitationId}/materials/{materialId}/preview` | 评审材料文档预览（预留测试接口；拒邀后立即拦截收回权限） | Path: `invitationId`, `materialId` | `{ materialId, materialName, previewUrl, mockPreview }` |
+| **P07 Step 1** | `POST /reviewInvitation/{invitationId}/respond` | 邀请答复（拒邀 `declineReason` 必填；开签未接受视为邀请已过期） | `{ action: "ACCEPT"\|"DECLINE", declineReason?, requestId }` | `InvitationRespondVo { response, respondedAt, meetingId, checkInState }` |
+| **P07 Step 3** | `POST /reviewWorkTask/{taskId}/sign` | 提交所选手写签名并后台异步嵌入 PDF 留档（替换原君子签） | `{ userSignatureId, signatureImageAttachmentId, confirmedDigest, version, requestId }` | `{ scoreFileId, signState(1..4), signedAt, version }`（字典 `owp_score_file_sign_state`） |
+| **M3 阶段会** | `POST /meeting/stageRecord` | 来源业务发起阶段会（支持指定角色与参会人，落库 `PLANNED`） | `{ bizType, bizId, bizTitle, stageCode, stageName, title, startAt, endAt, roomNo?, roleCodes[], attendeeUserIds[], requestId }` | `MeetingSaveVo`（开放 P09 签到控台与文本/成品纪要） |
+| **P10 H5** | `GET /meetingCheckIn/{meetingId}` | 普通会子会议 / 阶段会两步式签到详情（`1.会议信息 → 2.会议签到`） | Path: `meetingId` | `H5MeetingCheckInDetailResp` |

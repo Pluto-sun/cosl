@@ -29,7 +29,7 @@
     </el-form>
     <div class="p08-toolbar">
      <el-button type="primary" @click="dialog='insert'">新建普通会议主题</el-button>
-     <span class="p08-toolbar-note">普通会议采用「主题 + 子会议（1..N）」两级管理；阶段会与评审会保持单场只读/联调结构</span>
+     <span class="p08-toolbar-note">普通会议采用「主题 + 子会议（1..N）」两级管理；阶段会由来源业务发起并开放签到控台与纪要；评审会随评审轮次流转</span>
     </div>
    </div>
   </template>
@@ -83,8 +83,7 @@
     </el-table-column>
     <el-table-column prop="checkInState" label="签到状态" width="118">
      <template #default="{row}">
-      <span v-if="row.type==='STAGE'">—</span>
-      <template v-else-if="row.rowKind==='TOPIC'">
+      <template v-if="row.rowKind==='TOPIC'">
        <el-tag v-if="row.openCheckInCount > 0" size="small" type="success" effect="plain">{{row.openCheckInCount}}场签到中</el-tag>
        <span v-else class="p08-ci-sub">按子会议维护</span>
       </template>

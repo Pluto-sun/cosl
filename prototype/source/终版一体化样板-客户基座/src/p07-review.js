@@ -1,12 +1,23 @@
 export const demoRound = {
   id: 'work-p07-3001',
+  invitationId: 180000000009001,
+  taskId: 180000000009501,
   title: '耐高温钻井液配方研发',
+  bizType: '科研立项',
+  stageName: '立项评审',
   roundNo: 1,
   signatureRequired: true,
-  meeting: { title: '耐高温钻井液配方研发立项评审会', startAt: '2026-12-16 09:00:00', roomNo: 'A-502' },
+  meeting: {
+    id: 803,
+    title: '耐高温钻井液配方研发立项评审会',
+    startAt: '2026-12-16 09:00:00',
+    endAt: '2026-12-16 10:30:00',
+    roomNo: 'A-502',
+    organizer: '李建国',
+  },
   materials: [
-    { id: 9001, name: '科研立项申请书', version: 'V2', summary: '阐述耐高温钻井液配方目标、指标及现场应用需求。' },
-    { id: 9002, name: '技术可行性论证', version: 'V1', summary: '包含高温流变性对比数据及室内配方试验数据。' },
+    { id: 9001, name: '科研立项申请书.pdf', fileType: 'PDF', version: 'V2', summary: '阐述耐高温钻井液配方目标、指标及现场应用需求。' },
+    { id: 9002, name: '技术可行性论证报告.docx', fileType: 'WORD', version: 'V1', summary: '包含高温流变性对比数据及室内配方试验数据。' },
   ],
   experts: [{ id: 203, name: '周宁' }],
   sheet: {
@@ -21,51 +32,133 @@ export const demoRound = {
   },
 }
 
+// V1.5 P07 状态字典（彻底移除君子签相关态，改为内部手写签名嵌入 PDF 留档）
 export const phases = {
-  INVITE: '待答复邀请',
+  INVITE_PENDING: '待确认邀请',
+  INVITE_DECLINED: '已拒绝参加',
+  INVITE_EXPIRED: '邀请已过期',
+  CHECKIN_WAIT: '待会议签到',
+  WAITING_OPEN: '已签到·待开评',
   DRAFT: '待评分',
-  PREPARING: 'PDF后台生成中',
-  NOSIGN_DONE: '个人PDF已就绪(免签完成)',
-  READY: '待签署',
-  UNKNOWN: '签署结果待确认',
-  FAILED: '签署失败',
-  SIGNED: '已签待归档',
-  ARCHIVED: '已归档',
+  PREPARING: 'PDF生成中',
+  NOSIGN_DONE: '已完成（免签）',
+  READY: '待手写签名',
+  EMBEDDING: '已完成（签名合成留档中）',
+  ARCHIVED: '已完成（已留档）',
 }
+
+export const sceneOptions = [
+  { value: 'invite_pending', label: 'Step 1：待确认邀请' },
+  { value: 'invite_rejected', label: 'Step 1：已拒绝邀请（收回预览权）' },
+  { value: 'invite_expired', label: 'Step 1：邀请已过期（开签未接受）' },
+  { value: 'checkin_ready', label: 'Step 2：已接受·待会议签到' },
+  { value: 'scoring_sign', label: 'Step 3：评分与手写签名（必签）' },
+  { value: 'scoring_nosign', label: 'Step 3：评分提交（免签直通）' },
+  { value: 'defer_sign', label: 'Step 3：含暂缓结论评分（必签）' },
+  { value: 'signed_done', label: 'Step 3：已手写签名留档' },
+]
 
 const asCent = n => Math.round(n * 100)
 
-export function emptyTask(scenario = 'normal_sign') {
-  return {
-    phase: scenario === 'invitation' ? 'INVITE' : 'DRAFT',
-    inviteResponse: null,
+export function buildSceneTask(scene = 'invite_pending', round = demoRound) {
+  const base = {
+    inviteState: 'PENDING', // PENDING | ACCEPTED | DECLINED | EXPIRED
+    declineReason: '',
+    respondedAt: null,
+    checkInWindow: 'OPEN', // NOT_STARTED | OPEN | CLOSED
+    checkedIn: false,
+    checkedInAt: null,
+    attendanceId: null,
+    scoringOpened: true,
+    phase: 'INVITE_PENDING',
     form: { scores: {}, opinion: '', decision: '' },
     frozen: null,
-    confirmed: false,
-    attempts: 0,
+    selectedSignature: null, // { id, signatureName, signatureData, attachmentId }
+    signedAt: null,
+    archivedAttachmentId: null,
+    correction: null,
   }
-}
 
-export function failedTask(round) {
-  const d = round.sheet.dimensions
-  const scores = Object.fromEntries(d.map(x => [x.code, Math.round(Number(x.maxScore) * 75) / 100]))
-  const task = freeze(round.sheet, emptyTask('normal_sign'), {
-    scores,
-    opinion: '需补充耐高温条件下的对比数据。',
-    decision: 'FAIL',
-  }, true)
-  return advance(advance(task, 'confirm'), 'sign', 'fail')
-}
-
-export function unverifiedReadyTask(round) {
-  const d = round.sheet.dimensions
-  const scores = Object.fromEntries(d.map(x => [x.code, Math.round(Number(x.maxScore) * 85) / 100]))
-  const task = freeze(round.sheet, emptyTask('normal_sign'), {
-    scores,
-    opinion: '技术指标清晰，建议核验关键参数后立项。',
-    decision: 'PASS',
-  }, true)
-  return advance(task, 'confirm')
+  if (scene === 'invite_pending') {
+    return base
+  }
+  if (scene === 'invite_rejected') {
+    return {
+      ...base,
+      inviteState: 'DECLINED',
+      declineReason: '会议时间与海上井队现场作业冲突，无法参会。',
+      respondedAt: '2026-12-15 16:20:00',
+      phase: 'INVITE_DECLINED',
+    }
+  }
+  if (scene === 'invite_expired') {
+    return {
+      ...base,
+      inviteState: 'EXPIRED',
+      checkInWindow: 'OPEN',
+      phase: 'INVITE_EXPIRED',
+    }
+  }
+  if (scene === 'checkin_ready') {
+    return {
+      ...base,
+      inviteState: 'ACCEPTED',
+      respondedAt: '2026-12-15 17:05:00',
+      checkInWindow: 'OPEN',
+      checkedIn: false,
+      phase: 'CHECKIN_WAIT',
+    }
+  }
+  if (scene === 'scoring_sign' || scene === 'scoring_nosign' || scene === 'defer_sign') {
+    return {
+      ...base,
+      inviteState: 'ACCEPTED',
+      respondedAt: '2026-12-15 17:05:00',
+      checkInWindow: 'CLOSED',
+      checkedIn: true,
+      checkedInAt: '2026-12-16 09:03:18',
+      attendanceId: 300800000000003,
+      scoringOpened: true,
+      phase: 'DRAFT',
+    }
+  }
+  if (scene === 'signed_done') {
+    const d = round.sheet.dimensions
+    const scores = Object.fromEntries(d.map(x => [x.code, Math.round(Number(x.maxScore) * 88) / 100]))
+    const t = freeze(
+      round.sheet,
+      {
+        ...base,
+        inviteState: 'ACCEPTED',
+        respondedAt: '2026-12-15 17:05:00',
+        checkInWindow: 'CLOSED',
+        checkedIn: true,
+        checkedInAt: '2026-12-16 09:03:18',
+        attendanceId: 300800000000003,
+        scoringOpened: true,
+        phase: 'DRAFT',
+      },
+      {
+        scores,
+        opinion: '配方抗温指标清晰，试验方案具备现场推广可行性，同意立项。',
+        decision: 'PASS',
+      },
+      true,
+    )
+    return {
+      ...t,
+      phase: 'ARCHIVED',
+      selectedSignature: {
+        id: 160000000000001,
+        signatureName: '周宁（常用正楷）',
+        attachmentId: 190000000000088,
+        signatureData: '',
+      },
+      signedAt: '2026-12-16 09:42:10',
+      archivedAttachmentId: 190000000000901,
+    }
+  }
+  return base
 }
 
 export function totals(sheet, scores) {
@@ -107,9 +200,9 @@ export function freeze(sheet, t, f, immediateReady = false) {
     ...t,
     phase: immediateReady ? 'READY' : 'PREPARING',
     form: { scores, opinion: f.opinion.trim(), decision: f.decision },
-    confirmed: false,
     frozen: {
       revision: 1,
+      digest: 'sha256:' + Math.abs(Math.round(total * 100000 + Date.now() % 100000)).toString(16).padStart(12, '0'),
       scores,
       total,
       max,
@@ -122,39 +215,73 @@ export function freeze(sheet, t, f, immediateReady = false) {
   }
 }
 
-export function advance(t, op, outcome) {
+export function advance(t, op, payload) {
   const bad = () => {
     throw Error('当前状态不能执行此操作')
   }
-  if (op === 'respond') {
-    if (t.phase !== 'INVITE' || !['ACCEPTED', 'DECLINED'].includes(outcome)) return bad()
-    return { ...t, inviteResponse: outcome }
+  const nowStr = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
+
+  if (op === 'acceptInvite') {
+    if (t.inviteState !== 'PENDING') return bad()
+    return {
+      ...t,
+      inviteState: 'ACCEPTED',
+      respondedAt: nowStr(),
+      phase: 'CHECKIN_WAIT',
+    }
+  }
+  if (op === 'declineInvite') {
+    if (t.inviteState !== 'PENDING') return bad()
+    const reason = String(payload || '').trim()
+    if (!reason) throw Error('拒绝邀请必须填写拒绝原因')
+    return {
+      ...t,
+      inviteState: 'DECLINED',
+      declineReason: reason,
+      respondedAt: nowStr(),
+      phase: 'INVITE_DECLINED',
+    }
+  }
+  if (op === 'checkIn') {
+    if (t.inviteState !== 'ACCEPTED' || t.checkedIn || t.checkInWindow !== 'OPEN') return bad()
+    return {
+      ...t,
+      checkedIn: true,
+      checkedInAt: nowStr(),
+      attendanceId: 300800000000000 + Math.floor(Math.random() * 900 + 100),
+      phase: t.scoringOpened ? 'DRAFT' : 'WAITING_OPEN',
+    }
   }
   if (t.correction) return bad()
   if (op === 'pdfReady') {
     if (t.phase !== 'PREPARING') return bad()
-    return { ...t, phase: outcome === false ? 'NOSIGN_DONE' : 'READY' }
+    return { ...t, phase: payload === false ? 'NOSIGN_DONE' : 'READY' }
+  }
+  if (op === 'submitHandSign') {
+    if (t.phase !== 'READY' || !payload?.id || !payload?.signatureData) return bad()
+    return {
+      ...t,
+      phase: 'EMBEDDING',
+      selectedSignature: {
+        id: payload.id,
+        signatureName: payload.signatureName || '个人手写签名',
+        signatureData: payload.signatureData,
+        attachmentId: payload.attachmentId || 190000000000088,
+      },
+      signedAt: nowStr(),
+    }
+  }
+  if (op === 'archiveReady') {
+    if (t.phase !== 'EMBEDDING') return bad()
+    return {
+      ...t,
+      phase: 'ARCHIVED',
+      archivedAttachmentId: 190000000000900 + Math.floor(Math.random() * 90 + 10),
+    }
   }
   if (op === 'correct') {
-    if (!t.frozen || typeof outcome !== 'string' || !outcome.trim() || outcome.trim().length > 2000) return bad()
-    return { ...t, correction: { reason: outcome.trim() } }
-  }
-  if (op === 'confirm') {
-    if (t.phase !== 'READY') return bad()
-    return { ...t, confirmed: true }
-  }
-  if (op === 'sign') {
-    if (!((t.phase === 'READY' && t.confirmed) || t.phase === 'FAILED')) return bad()
-    if (!['success', 'fail', 'unknown'].includes(outcome)) return bad()
-    return { ...t, phase: { success: 'SIGNED', fail: 'FAILED', unknown: 'UNKNOWN' }[outcome], attempts: t.attempts + 1 }
-  }
-  if (op === 'query') {
-    if (t.phase !== 'UNKNOWN') return bad()
-    return { ...t, phase: outcome === 'fail' ? 'FAILED' : outcome === 'success' ? 'SIGNED' : 'UNKNOWN' }
-  }
-  if (op === 'archive') {
-    if (t.phase !== 'SIGNED') return bad()
-    return { ...t, phase: 'ARCHIVED' }
+    if (!t.frozen || typeof payload !== 'string' || !payload.trim() || payload.trim().length > 2000) return bad()
+    return { ...t, correction: { reason: payload.trim() } }
   }
   return bad()
 }

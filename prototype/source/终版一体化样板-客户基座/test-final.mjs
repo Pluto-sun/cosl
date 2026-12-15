@@ -19,26 +19,37 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const htmlDir = path.resolve(root, '../../前端原型')
 const deliveryDirCandidates = [
   process.env.COSL_DELIVERY_DIR,
-  path.resolve(root, '../../../docs/终版技术评审设计'),
   '/Users/alexander/work/Projects/cosl/docs/终版技术评审设计',
+  path.resolve(root, '../../../docs/终版技术评审设计'),
 ].filter(Boolean)
 const deliveryDir = deliveryDirCandidates.find(d => existsSync(path.join(d, 'openapi-3.0.json')))
 
 // ---------------------------------------------------------------------------
-// 1. OpenAPI 3.0.3 & SQL Schema Verification (Read-Only when available)
+// 1. OpenAPI 3.0.3 & SQL Schema Verification (V1.5 Read-Only when available)
 // ---------------------------------------------------------------------------
 if (deliveryDir) {
   const openapi = JSON.parse(await readFile(path.join(deliveryDir, 'openapi-3.0.json'), 'utf8'))
+  const paths = Object.keys(openapi.paths)
+  const opsCount = paths.reduce((n, p) => n + Object.keys(openapi.paths[p]).filter(k => ['get', 'post', 'put', 'delete', 'patch'].includes(k)).length, 0)
   assert.equal(openapi.openapi, '3.0.3', 'OpenAPI version must be 3.0.3')
-  assert.ok(Object.keys(openapi.paths).length >= 90, 'OpenAPI V1.4 must cover M1-M5 endpoints (>=90 paths)')
+  assert.equal(paths.length, 79, 'OpenAPI V1.5 must have exactly 79 paths (M4 P11/P13 removed)')
+  assert.equal(opsCount, 84, 'OpenAPI V1.5 must have exactly 84 operations')
   assert.ok('code' in (openapi.components.schemas.RestErrorVo?.properties || {}), 'C-01: RestErrorVo must use code')
   assert.ok('pageNum' in (openapi.components.schemas.PageScoreSheet?.properties || {}), 'C-02: PageC must include pageNum')
-  assert.ok('PageSignAuthRecord' in openapi.components.schemas, 'C-02: PageSignAuthRecord must exist')
+  assert.equal('PageSignAuthRecord' in openapi.components.schemas, false, 'V1.5: PageSignAuthRecord must be removed')
+  assert.equal(paths.some(p => /signatureTask|signatureAttempt|signatureAuthRecord|authCheck|authStart|authQuery|retrySign/.test(p)), false, 'V1.5: M4 Junziqian/P11/P13 paths must be removed')
   assert.ok('checkInState' in (openapi.components.schemas.MeetingPageVo?.properties || {}), 'C-04: MeetingPageVo must include checkInState')
   for (const field of ['rowKind', 'topicId', 'plannedCount', 'actualCount', 'progressText', 'topicState']) {
     assert.ok(field in (openapi.components.schemas.MeetingPageVo?.properties || {}), 'V1.3: MeetingPageVo must include ' + field)
   }
   for (const reqPath of [
+    '/reviewInvitation/{invitationId}',
+    '/reviewInvitation/{invitationId}/respond',
+    '/reviewInvitation/{invitationId}/materials/{materialId}/preview',
+    '/reviewWorkTask/{taskId}/sign',
+    '/meeting/stageRecord',
+    '/meetingCheckIn/{meetingId}',
+    '/meetingCheckIn/{meetingId}/submit',
     '/meetingTopic',
     '/meetingTopic/{topicId}',
     '/meetingTopic/{topicId}/sessions',
@@ -54,7 +65,11 @@ if (deliveryDir) {
     '/lightApproval/instance/{instanceId}/withdraw',
     '/lightApproval/instance/{instanceId}/copyDraft',
   ]) {
-    assert.ok(reqPath in openapi.paths, 'Missing required path: ' + reqPath)
+    assert.ok(reqPath in openapi.paths, 'Missing required V1.5 path: ' + reqPath)
+  }
+  const signReqProps = openapi.paths['/reviewWorkTask/{taskId}/sign']?.post?.requestBody?.content?.['application/json']?.schema?.properties || {}
+  for (const f of ['userSignatureId', 'signatureImageAttachmentId', 'confirmedDigest', 'version', 'requestId']) {
+    assert.ok(f in signReqProps, 'V1.5: /reviewWorkTask/{taskId}/sign must include ' + f)
   }
   assert.ok('LowCodeFormSummaryVo' in openapi.components.schemas, 'V1.4: LowCodeFormSummaryVo must exist')
   assert.ok('LowCodeFormFieldVo' in openapi.components.schemas, 'V1.4: LowCodeFormFieldVo must exist')
@@ -65,13 +80,30 @@ if (deliveryDir) {
   assert.ok('formDataId' in (openapi.components.schemas.LightApprovalInstanceDetailVo?.properties || {}), 'V1.4: LightApprovalInstanceDetailVo must include formDataId')
   const sqlText = await readFile(path.join(deliveryDir, '03-数据库建表与回滚脚本.sql'), 'utf8')
   assert.ok(sqlText.includes('CREATE TABLE `sys_meeting_topic`'), 'DDL must define sys_meeting_topic')
-  assert.ok(sqlText.includes("'owp_meeting_topic_state'"), 'DDL must include 15th dict owp_meeting_topic_state')
+  assert.ok(sqlText.includes("'owp_meeting_topic_state'"), 'DDL must include owp_meeting_topic_state')
+  assert.ok(sqlText.includes("'owp_score_file_sign_state'"), 'DDL V1.5 must include owp_score_file_sign_state')
+  assert.equal(sqlText.includes("'owp_signature_state'") || sqlText.includes("'owp_archive_state'") || sqlText.includes("'owp_sign_auth_state'"), false, 'DDL V1.5 must remove legacy Junziqian dicts')
   assert.ok(sqlText.includes('`form_data_id`'), 'DDL V1.4 must include form_data_id')
   assert.ok(sqlText.includes('uk_la_inst_form_data'), 'DDL V1.4 must include uk_la_inst_form_data')
-  console.log('[PASS] OpenAPI 3.0.3 & DDL V1.4 contract check: paths =', Object.keys(openapi.paths).length)
+  console.log('[PASS] OpenAPI 3.0.3 & DDL V1.5 contract check: paths =', paths.length, 'ops =', opsCount)
 } else {
   console.log('[SKIP] OpenAPI/SQL file check skipped (no deliveryDir found)')
 }
+
+// 1.5 Built HTML Zero-CDN & Zero-Junziqian/P11/P13 Residue Static Audit
+for (const fname of [
+  'COSL-业务协同管理-PC端全模块-终版评审.html',
+  'COSL-海能Work专家评分H5-终版评审.html',
+  'COSL-海能Work会议签到H5-终版评审.html',
+]) {
+  const html = await readFile(path.join(htmlDir, fname), 'utf8')
+  assert.equal(/https?:\/\/(?:cdn|unpkg|jsdelivr|cdnjs|fonts\.googleapis)/i.test(html), false, fname + ' must have zero external CDN')
+  assert.ok(html.includes("connect-src 'none'"), fname + " must enforce CSP connect-src 'none'")
+  for (const forbidden of ['君子签', '运营商三要素', 'signatureAuthRecord', 'signatureTask', '实名认证记录']) {
+    assert.equal(html.includes(forbidden), false, `${fname} must NOT contain legacy token: ${forbidden}`)
+  }
+}
+console.log('[PASS] Built offline HTML static audit passed (0 CDN, 0 Junziqian/P11/P13 residue)')
 
 // ---------------------------------------------------------------------------
 // 2. Domain Logic & Contract Unit Tests (M1-M5 + C-01/C-02/C-04)
@@ -79,7 +111,7 @@ if (deliveryDir) {
 const { runTrial, seed } = await import('./src/rules.js')
 const { cAxios, resetAllDemos } = await import('./src/mock-transport.js')
 const { startReview, openLaunch, completeLaunchExpert, resetLaunch } = await import('./src/launch-demo.js')
-const { emptyTask, freeze, advance } = await import('./src/p07-review.js')
+const { buildSceneTask, freeze, advance } = await import('./src/p07-review.js')
 const { store: laStore, compileToBpmnPreview } = await import('../轻审批流专题原型-客户基座/src/approval-store.js')
 
 resetAllDemos()
@@ -94,14 +126,31 @@ const p06Page = await cAxios('/reviewRound/1/10', 'GET')
 assert.equal(p06Page.pageNum, 1, 'C-02: P06 page must include pageNum')
 const p08Page = await cAxios('/meeting/1/10', 'GET')
 assert.equal(p08Page.pageNum, 1, 'C-02: P08 page must include pageNum')
-// C-04 & V1.3: Verify MeetingPageVo rowKind / progressText / checkInState (STAGE null, REVIEW OPEN, NORMAL TOPIC)
-const stageRow = p08Page.results.find(r => r.type === 'STAGE')
+// C-04 & V1.5: Verify MeetingPageVo rowKind / progressText / checkInState (STAGE OPEN, REVIEW OPEN, NORMAL TOPIC)
+const stageRow = p08Page.results.find(r => r.id === 802 && r.type === 'STAGE')
 const reviewRow = p08Page.results.find(r => r.id === 803)
 const topicRow = p08Page.results.find(r => r.rowKind === 'TOPIC' && r.id === 5001)
-assert.equal(stageRow.rowKind, 'MEETING', 'V1.3: STAGE row must be single MEETING')
-assert.equal(stageRow.checkInState, null, 'C-04: STAGE meeting checkInState must be null')
+assert.equal(stageRow.rowKind, 'MEETING', 'V1.5: STAGE row must be single MEETING')
+assert.equal(stageRow.checkInState, 'OPEN', 'V1.5: active STAGE meeting 802 checkInState must be OPEN (not null)')
 assert.equal(reviewRow.rowKind, 'MEETING', 'V1.3: REVIEW row must be single MEETING')
 assert.equal(reviewRow.checkInState, 'OPEN', 'C-04: REVIEW meeting 803 checkInState must be OPEN')
+// V1.5 STAGE meeting create via POST /meeting/stageRecord
+const createdStage = await cAxios('/meeting/stageRecord', 'POST', {
+  bizType: 'RESEARCH',
+  bizId: 101,
+  bizTitle: '耐高温钻井液配方研发',
+  stageCode: 'MID_CHECK',
+  stageName: '中期检查阶段',
+  title: '耐高温钻井液项目中期阶段会',
+  startAt: '2026-12-20 09:30:00',
+  endAt: '2026-12-20 11:30:00',
+  roomNo: '研发楼401会议室',
+  roleCodes: ['PROJECT_MGR', 'TECH_LEAD'],
+  attendeeUserIds: [204],
+  requestId: 'v15-stage-1',
+})
+assert.equal(createdStage.state, 'PLANNED', 'V1.5: POST /meeting/stageRecord must create PLANNED stage meeting')
+assert.ok(createdStage.attendeeCount >= 3, 'V1.5: stageRecord must expand roleCodes + attendeeUserIds')
 assert.equal(topicRow.progressText, '3/2', 'V1.3: seeded topic 5001 must have progressText 3/2')
 assert.equal(topicRow.topicState, 1, 'V1.3: seeded topic 5001 must be ACTIVE (1)')
 const fullPlanTopic = p08Page.results.find(r => r.rowKind === 'TOPIC' && r.id === 5002)
@@ -209,10 +258,12 @@ await assert.rejects(
   'AC-13: ended topic must forbid adding or appending sessions',
 )
 console.log('[PASS] AC-13 unit tests passed (create topic, add/start/end/cancel rollback, append, isolation, manual end)')
-const p11Page = await cAxios('/signatureTask/1/10', 'GET')
-assert.equal(p11Page.pageNum, 1, 'C-02: P11 page must include pageNum')
-const p13Page = await cAxios('/signatureAuthRecord/1/10', 'GET')
-assert.equal(p13Page.pageNum, 1, 'C-02: P13 PageSignAuthRecord must include pageNum')
+// V1.5: verify /sys/userSignature & material preview mock endpoints
+const sigList = await cAxios('/sys/userSignature', 'GET', { userId: 203 })
+assert.ok(Array.isArray(sigList) && sigList.length >= 2, 'V1.5: GET /sys/userSignature must return saved user signatures')
+const matPrev = await cAxios('/reviewInvitation/180000000009001/materials/9001/preview', 'GET')
+assert.equal(matPrev.mockPreview, true, 'V1.5: material preview test API must return mockPreview=true')
+assert.ok(matPrev.previewUrl.includes('9001'), 'V1.5: material preview test API must return previewUrl')
 const p14Page = await cAxios('/lightApproval/template/1/10', 'GET')
 assert.equal(p14Page.pageNum, 1, 'C-02: P14 PageLightApprovalTemplate must include pageNum')
 const p16Page = await cAxios('/lightApproval/instance/1/10', 'GET', { tab: 'TODO' })
@@ -248,16 +299,20 @@ const deferTrial = runTrial(ruleDefer, [
 ])
 assert.equal(deferTrial.conclusion, 'DEFER')
 
-// Verify P06 pre-conclusion score hiding & P11 3-retry threshold
+// Verify P06 pre-conclusion score hiding & V1.5 P07 3-step state machine
 const scoringDetail = await cAxios('/reviewRound/3001', 'GET', { role: 'manager' })
 assert.equal(scoringDetail.permissions.canSeeScores, false)
 assert.equal(scoringDetail.people[0].score, undefined)
-const sign2Fails = await cAxios('/signatureTask/1111', 'GET')
-assert.equal(sign2Fails.permissions.archive, false)
-const sign3Fails = await cAxios('/signatureTask/1110', 'GET')
-assert.equal(sign3Fails.permissions.archive, true)
+assert.throws(() => advance(buildSceneTask('invite_pending'), 'declineInvite', '   '), /拒绝原因/, 'AC-06: decline must require non-empty reason')
+const decTask = advance(buildSceneTask('invite_pending'), 'declineInvite', '与现场作业冲突')
+assert.equal(decTask.inviteState, 'DECLINED')
+const accTask = advance(buildSceneTask('invite_pending'), 'acceptInvite')
+assert.equal(accTask.inviteState, 'ACCEPTED')
+const checkedTask = advance(accTask, 'checkIn')
+assert.equal(checkedTask.checkedIn, true)
+assert.equal(checkedTask.phase, 'DRAFT')
 
-// Verify P05/P07 non-signed flow
+// Verify P05/P07 non-signed flow & internal handwritten sign flow
 resetLaunch()
 const rnd = startReview({
   bizId: 80001, bizType: 'RESEARCH', stageCode: 'INIT',
@@ -267,8 +322,13 @@ const rnd = startReview({
   requestId: 'req-nosign-1',
 }, db)
 const opened = openLaunch([201, 202, 203], null)
-const t1 = freeze(opened.sheet, emptyTask('normal_nosign'), { scores: { VALUE: 25, TECH: 35, PLAN: 25, BUDGET: 15 }, opinion: '通过', decision: 'PASS' })
+const t1 = freeze(opened.sheet, buildSceneTask('scoring_nosign', opened), { scores: { VALUE: 25, TECH: 35, PLAN: 25, BUDGET: 15 }, opinion: '通过', decision: 'PASS' })
 assert.equal(advance(t1, 'pdfReady', false).phase, 'NOSIGN_DONE')
+const tSign = advance(freeze(opened.sheet, buildSceneTask('scoring_sign', opened), { scores: { VALUE: 0, TECH: 35, PLAN: 25, BUDGET: 15 }, opinion: '0分合法校验通过', decision: 'PASS' }), 'pdfReady', true)
+assert.equal(tSign.phase, 'READY')
+const tEmbed = advance(tSign, 'submitHandSign', { id: 160000000000001, signatureName: '周宁', signatureData: 'data:image/png;base64,AAA', attachmentId: 190000000000088 })
+assert.equal(tEmbed.phase, 'EMBEDDING')
+assert.equal(advance(tEmbed, 'archiveReady').phase, 'ARCHIVED')
 completeLaunchExpert({ expertId: 201, score: 100, decision: 'PASS', opinion: 'ok', revision: 1 })
 completeLaunchExpert({ expertId: 202, score: 90, decision: 'PASS', opinion: 'ok', revision: 1 })
 assert.equal(completeLaunchExpert({ expertId: 203, score: 85, decision: 'PASS', opinion: 'ok', revision: 1 }).flowAdvanced, true)
@@ -433,9 +493,11 @@ try {
     window.btn = (label, rt = document) => [...rt.querySelectorAll('button')].find(x => x.offsetWidth && x.textContent.replace(/[\\ue000-\\uf8ff]/g, '').trim() === label);
   `)
 
-  // Verify no custom .la-shell / .la-tab-pills exist
+  // Verify no custom .la-shell / .la-tab-pills and NO P11/P13/签章管理 menus exist
   const hasCustomLaShell = await run(`Boolean(document.querySelector('.la-shell') || document.querySelector('.la-tab-pills'))`)
   assert.equal(hasCustomLaShell, false, 'PC all-in-one must NOT contain custom .la-shell or .la-tab-pills')
+  const sidebarText = await run(`document.querySelector('.p08-side')?.innerText || ''`)
+  assert.equal(sidebarText.includes('签章管理') || sidebarText.includes('认证记录') || sidebarText.includes('签署记录'), false, 'V1.5: PC sidebar must NOT contain 签章管理/认证记录/签署记录')
 
   // M2: P04 + P06
   await run(`clickTab('评审规则管理')`)
@@ -583,19 +645,12 @@ try {
   await run(`btn('取消').click()`)
   await waitFor(`!document.querySelector('.p09-detail .el-descriptions')`, 'close P09 detail')
 
-  // M4: P13 + P11
-  await run(`clickTab('认证记录')`)
-  await waitFor(`!!row('AUTH-1301') && document.body.innerText.includes('110***********1234') && !btn('新增')`, 'P13 tab')
-  await run(`clickTab('签署记录')`)
-  await waitFor(`!!row('SIGN-1111') && !!row('SIGN-1110')`, 'P11 tab')
-  await run(`btn('查看', row('SIGN-1111')).click()`)
-  await waitFor(`document.body.innerText.includes('2 / 3 次') && !btn('手动补归档')`, 'P11 2/3 fail hides retryArchive')
+  // V1.5 STAGE meeting check: P08 shows checkInState (签到中) and P09 opens check-in console & text/imported minutes
+  await waitFor(`!!row('海上油田绿色解堵技术阶段总结会') && row('海上油田绿色解堵技术阶段总结会').textContent.includes('签到中')`, 'V1.5: P08 STAGE meeting must display checkInState 签到中')
+  await run(`btn('查看', row('海上油田绿色解堵技术阶段总结会')).click()`)
+  await waitFor(`document.body.innerText.includes('参会与签到') && document.body.innerText.includes('催签未签人') && document.body.innerText.includes('模拟 P10 H5 签到') && document.body.innerText.includes('文本纪要')`, 'V1.5: P09 STAGE meeting detail must show check-in console & text/imported minutes')
   await run(`btn('取消').click()`)
-  await waitFor(`!document.querySelector('.p11-detail .el-descriptions')`, 'close SIGN-1111')
-  await run(`btn('查看', row('SIGN-1110')).click()`)
-  await waitFor(`document.body.innerText.includes('3 / 3 次') && !!btn('手动补归档')`, 'P11 3/3 fail shows retryArchive')
-  await run(`btn('取消').click()`)
-  await waitFor(`!document.querySelector('.p11-detail .el-descriptions')`, 'close SIGN-1110')
+  await waitFor(`!document.querySelector('.p09-detail .el-descriptions')`, 'close P09 stage detail')
 
   // M1 & P05
   await run(`clickTab('立项评审发起')`)
@@ -690,25 +745,124 @@ try {
   await run(`btn('复制并重新发起').click()`)
   await waitFor(`document.querySelector('.df-form input')?.value.includes('塘沽作业基地') && document.body.innerText.includes('回填来源: LC_DATA_20261207_0003')`, 'M5 P16 copy-relaunch prefills form by formDataId')
 
-  // B. Test Standalone Work H5 HTML (P07)
+  // B. Test Standalone Work H5 HTML (P07 V1.5 Scheme A 3-Step + CUserSignSingle)
+  await c('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
   const h5Url = pathToFileURL(path.join(htmlDir, 'COSL-海能Work专家评分H5-终版评审.html')).href
-  await c('Page.navigate', { url: h5Url })
-  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('海能 Work') && document.body.innerText.includes('展开标准')`, 'H5 P07 render')
-  await run(`(() => { const sel = document.querySelector('[aria-label="Work演示场景"]'); sel.value = 'unverified_sign'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`)
-  await waitFor(`document.body.innerText.includes('去实名核验并签字')`, 'P07 unverified_sign')
-  await waitFor(`document.documentElement.scrollWidth <= window.innerWidth`, 'P07 H5 no horizontal overflow')
 
-  // C. Test Standalone Check-In H5 HTML (P10)
+  // B1: Step 1 material preview + decline required reason + preview revocation + 您已拒绝参加
+  await c('Page.navigate', { url: h5Url + '?scene=invite_pending' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('1. 确认邀请') && document.body.innerText.includes('2. 会议签到') && document.body.innerText.includes('3. 评分签名')`, 'P07 3-step van-steps render')
+  await waitFor(`document.documentElement.scrollWidth <= window.innerWidth`, 'P07 H5 no horizontal overflow')
+  // Preview material in PENDING state
+  await run(`[...document.querySelectorAll('.p07-materials button')].find(b => b.textContent.trim()==='预览').click()`)
+  await waitFor(`document.body.innerText.includes('预览测试态') && document.body.innerText.includes('/api/fileServer/mockPreview/9001')`, 'P07 Step 1 material preview modal')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='关闭预览').click()`)
+  await delay(120)
+  // Decline requires reason
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='拒绝邀请').click()`)
+  await waitFor(`document.body.innerText.includes('拒绝评审邀请')`, 'P07 decline modal open')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='确认拒绝邀请').click()`)
+  await waitFor(`document.body.innerText.includes('请填写拒绝原因')`, 'P07 decline required reason validation')
+  await run(`(() => { const ta = document.querySelector('#p07-decline-reason'); ta.value = '与海上井队作业冲突'; ta.dispatchEvent(new Event('input', {bubbles:true})); })()`)
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='确认拒绝邀请').click()`)
+  await waitFor(`document.body.innerText.includes('您已拒绝参加') && document.body.innerText.includes('无预览权限') && document.querySelectorAll('.p07-materials button').length === 0`, 'P07 after decline revokes preview & shows 您已拒绝参加')
+
+  // B2: Expired invitation state
+  await c('Page.navigate', { url: h5Url + '?scene=invite_expired' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('邀请已过期') && ![...document.querySelectorAll('button')].some(b => b.textContent.trim()==='接受邀请')`, 'P07 invite_expired state')
+
+  // B3: Full 3-step happy path (Accept -> Check-In -> Back-Nav Step 1 -> Score -> PDF -> CUserSignSingle Canvas -> Submit -> Archived)
+  await run(`localStorage.clear()`)
+  await c('Page.navigate', { url: h5Url + '?scene=invite_pending' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('接受邀请')`, 'P07 clean invite_pending')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='接受邀请').click()`)
+  await waitFor(`document.body.innerText.includes('一键签到')`, 'P07 Step 1 accept unlocks Step 2')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='一键签到').click()`)
+  await waitFor(`document.body.innerText.includes('分项评分') && document.body.innerText.includes('展开标准')`, 'P07 Step 2 check-in unlocks Step 3')
+  // Back-navigation to Step 1 while in Step 3
+  await run(`document.querySelector('.p07-van-step[data-step="1"]').click()`)
+  await waitFor(`document.body.innerText.includes('已接受评审邀请') && document.querySelectorAll('.p07-materials button').length >= 2`, 'P07 Step 3 -> Step 1 back-navigation retains material preview')
+  await run(`document.querySelector('.p07-van-step[data-step="3"]').click()`)
+  await waitFor(`document.body.innerText.includes('分项评分')`, 'P07 return to Step 3')
+  // Fill scores (0 valid!) + opinion + conclusion -> submit -> PDF ready
+  await run(`(() => {
+    const inputs = [...document.querySelectorAll('.p07-num input')];
+    ['0', '36', '28'].forEach((v, i) => { inputs[i].value = v; inputs[i].dispatchEvent(new Event('input', {bubbles:true})); });
+    const ta = document.querySelector('#p07-opinion');
+    ta.value = '技术路线可行，建议立项推进试验验证。';
+    ta.dispatchEvent(new Event('input', {bubbles:true}));
+    document.querySelector('.p07-options input[value="PASS"]').click();
+  })()`)
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='确认提交评分').click()`)
+  await waitFor(`document.body.innerText.includes('本表总分')`, 'P07 submit confirm modal')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='确认提交').click()`)
+  await waitFor(`document.body.innerText.includes('刷新 PDF 生成状态')`, 'P07 PDF preparing')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='刷新 PDF 生成状态').click()`)
+  await waitFor(`document.body.innerText.includes('选择手写签名并提交')`, 'P07 PDF ready for handwritten signature')
+  // Open CUserSignSingle sheet, test Canvas draw + save + auto-select + submit
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='选择手写签名并提交').click()`)
+  await waitFor(`document.body.innerText.includes('选择个人手写签名（CUserSignSingle）') && document.querySelectorAll('.p07-sig-card').length >= 2`, 'P07 CUserSignSingle sheet with saved signatures')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.includes('新增签名')).click()`)
+  await waitFor(`!!document.querySelector('.p07-canvas')`, 'P07 Canvas pad open')
+  await run(`(() => {
+    const c = document.querySelector('.p07-canvas');
+    const r = c.getBoundingClientRect();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + 30, clientY: r.top + 40, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 120, clientY: r.top + 80, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 120, clientY: r.top + 80, bubbles: true }));
+  })()`)
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='保存至签名库').click()`)
+  await waitFor(`document.querySelectorAll('.p07-sig-card').length >= 3 && document.body.innerText.includes('现场手写')`, 'P07 new canvas signature saved & selected')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='确认提交').click()`)
+  await waitFor(`document.body.innerText.includes('已完成（签名合成留档中）') && document.body.innerText.includes('刷新留档状态')`, 'P07 submitted handwritten signature -> EMBEDDING')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='刷新留档状态').click()`)
+  await waitFor(`document.body.innerText.includes('已完成（已留档）') && document.body.innerText.includes('下载签后 PDF')`, 'P07 archived state')
+
+  // B4: No-sign mode direct completion
+  await c('Page.navigate', { url: h5Url + '?scene=scoring_nosign' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('免签模式') && document.body.innerText.includes('分项评分')`, 'P07 scoring_nosign render')
+  await run(`(() => {
+    const inputs = [...document.querySelectorAll('.p07-num input')];
+    ['26', '35', '25'].forEach((v, i) => { inputs[i].value = v; inputs[i].dispatchEvent(new Event('input', {bubbles:true})); });
+    const ta = document.querySelector('#p07-opinion');
+    ta.value = '免签模式评议通过。';
+    ta.dispatchEvent(new Event('input', {bubbles:true}));
+    document.querySelector('.p07-options input[value="PASS"]').click();
+  })()`)
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='确认提交评分').click()`)
+  await waitFor(`document.body.innerText.includes('本表总分')`, 'P07 nosign submit confirm')
+  await run(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim()==='确认提交').click()`)
+  await waitFor(`document.body.innerText.includes('刷新 PDF 生成状态')`, 'P07 nosign PDF preparing')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='刷新 PDF 生成状态').click()`)
+  await waitFor(`document.body.innerText.includes('已完成（免签）') && !document.body.innerText.includes('选择手写签名并提交')`, 'P07 nosign direct completion without signature')
+
+  // C. Test Standalone Check-In H5 HTML (P10 V1.5 Scheme A 2-Step: Normal + Stage + Interceptions)
   const checkInUrl = pathToFileURL(path.join(htmlDir, 'COSL-海能Work会议签到H5-终版评审.html')).href
-  await c('Page.navigate', { url: checkInUrl + '?state=ready' })
-  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('确认签到')`, 'P10 H5 ready render')
+  await c('Page.navigate', { url: checkInUrl + '?type=normal&state=info' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('1. 会议信息') && document.body.innerText.includes('2. 会议签到') && document.body.innerText.includes('前往签到')`, 'P10 H5 2-step Step 1 info render')
+  assert.equal(await run(`document.body.innerText.includes('接受邀请') || document.body.innerText.includes('分项评分')`), false, 'P10 H5 must have NO invitation confirm and NO scoring')
   await waitFor(`document.documentElement.scrollWidth <= window.innerWidth`, 'P10 H5 no horizontal overflow')
-  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='确认签到').click()`)
-  await waitFor(`document.body.innerText.includes('已完成签到')`, 'P10 H5 check-in submit')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='前往签到').click()`)
+  await waitFor(`document.body.innerText.includes('一键签到')`, 'P10 H5 Step 2 ready')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='一键签到').click()`)
+  await waitFor(`document.body.innerText.includes('已完成签到')`, 'P10 H5 Step 2 check-in submit')
+  // Back-nav to Step 1
+  await run(`document.querySelector('.p10-van-step[data-step="1"]').click()`)
+  await waitFor(`document.body.innerText.includes('会议材料文档')`, 'P10 H5 Step 2 -> Step 1 back-nav')
+  // Stage meeting 2-step check-in
+  await c('Page.navigate', { url: checkInUrl + '?type=stage&state=ready' })
+  await waitFor(`document.readyState==="complete" && document.body.innerText.includes('阶段会') && document.body.innerText.includes('一键签到')`, 'P10 H5 STAGE ready render')
+  await run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='一键签到').click()`)
+  await waitFor(`document.body.innerText.includes('已完成签到')`, 'P10 H5 STAGE check-in submit')
+  // Closed & Not-invited interception states
+  await c('Page.navigate', { url: checkInUrl + '?state=closed' })
+  await waitFor(`document.body.innerText.includes('签到已结束')`, 'P10 H5 closed interception')
+  await c('Page.navigate', { url: checkInUrl + '?state=not_invited' })
+  await waitFor(`document.body.innerText.includes('暂无本场会议签到权限') && document.body.innerText.includes('不在参会名单内')`, 'P10 H5 not_invited desensitized interception')
 
   assert.deepEqual(network, [], 'Must make zero external HTTP requests')
   assert.deepEqual(errors, [], 'Must have zero runtime/console errors')
-  console.log('[PASS] Headless Chrome offline E2E passed for all 3 final HTMLs (PC M1-M5 + P07 H5 + P10 H5, 0 network, 0 errors)')
+  console.log('[PASS] Headless Chrome offline E2E passed for all 3 final HTMLs (PC M1/M2/M3/M5 + P07 3-step H5 + P10 2-step H5, 0 network, 0 errors)')
 } finally {
   socket?.close()
   child.kill()

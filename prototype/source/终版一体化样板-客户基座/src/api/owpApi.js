@@ -50,6 +50,7 @@ export const meetingApi = {
   detail: meetingId => cAxios(`/meeting/${meetingId}`, 'GET'),
   insert: data => cAxios('/meeting', 'POST', data),
   update: data => cAxios('/meeting', 'PUT', data),
+  stageRecord: data => cAxios('/meeting/stageRecord', 'POST', data),
   saveAttendees: (meetingId, data) => cAxios(`/meeting/${meetingId}/attendees`, 'PUT', data),
   changeState: (meetingId, data) => cAxios(`/meeting/${meetingId}/state`, 'POST', data),
   checkInStatus: meetingId => cAxios(`/meeting/${meetingId}/checkIn/status`, 'GET'),
@@ -65,18 +66,29 @@ export const meetingApi = {
   exportMinutes: (meetingId, minutesId, data) => cAxios(`/meeting/${meetingId}/minutes/${minutesId}/export`, 'GET', data),
 }
 
-export const signatureApi = {
-  page: (pageNum, pageSize, data) => cAxios(`/signatureTask/${pageNum}/${pageSize}`, 'GET', data),
-  detail: scoreFileId => cAxios(`/signatureTask/${scoreFileId}`, 'GET'),
-  downloadSignedFile: scoreFileId => cAxios(`/signatureTask/${scoreFileId}/signedFile`, 'GET'),
-  queryResult: (attemptId, data) => cAxios(`/signatureAttempt/${attemptId}/queryResult`, 'POST', data),
-  retryArchive: (attemptId, data) => cAxios(`/signatureAttempt/${attemptId}/retryArchive`, 'POST', data),
+// P07 评审会 H5 三步式：邀请确认与材料文档预览（预留测试接口）
+export const reviewInvitationApi = {
+  detail: invitationId => cAxios(`/reviewInvitation/${invitationId}`, 'GET'),
+  respond: (invitationId, data) => cAxios(`/reviewInvitation/${invitationId}/respond`, 'POST', data),
+  previewMaterial: (invitationId, materialId) => cAxios(`/reviewInvitation/${invitationId}/materials/${materialId}/preview`, 'GET'),
 }
 
-export const authRecordApi = {
-  page: (pageNum, pageSize, data) => cAxios(`/signatureAuthRecord/${pageNum}/${pageSize}`, 'GET', data),
-  detail: id => cAxios(`/signatureAuthRecord/${id}`, 'GET'),
-  syncStatus: (id, data) => cAxios(`/signatureAuthRecord/${id}/syncStatus`, 'POST', data),
+// P07 评审会 H5 三步式 Step 3：评分填报与内部手写签名嵌入 PDF
+export const reviewWorkTaskApi = {
+  detail: taskId => cAxios(`/reviewWorkTask/${taskId}`, 'GET'),
+  saveDraft: (taskId, data) => cAxios(`/reviewWorkTask/${taskId}/draft`, 'PUT', data),
+  submit: (taskId, data) => cAxios(`/reviewWorkTask/${taskId}/submit`, 'POST', data),
+  scoreFile: taskId => cAxios(`/reviewWorkTask/${taskId}/scoreFile`, 'GET'),
+  sign: (taskId, data) => cAxios(`/reviewWorkTask/${taskId}/sign`, 'POST', data),
+  correction: (taskId, data) => cAxios(`/reviewWorkTask/${taskId}/correction`, 'POST', data),
+}
+
+// 复用客户 cosl-oc-sys 个人手写签名接口（对齐 src/api/cosl-oc-sys/userSignature/sysUserSignature.js）
+export const sysUserSignatureApi = {
+  list: data => cAxios('/sys/userSignature', 'GET', data),
+  insert: data => cAxios('/sys/userSignature', 'POST', data),
+  updateSysIsDefaultSignature: (id, code, data) => cAxios(`/sys/userSignature/updateSysIsDefaultSignature/${id}/${code}`, 'PUT', data),
+  delete: ids => cAxios(`/sys/userSignature/${ids}`, 'DELETE'),
 }
 
 export const meetingCheckInApi = {
